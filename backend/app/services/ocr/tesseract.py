@@ -12,6 +12,7 @@ be caught here, at the source.
 """
 
 import logging
+import re
 import threading
 import time
 from io import BytesIO
@@ -24,6 +25,7 @@ from pytesseract import Output, TesseractNotFoundError
 
 from ...config import settings
 from .base import OCRError, OCRProvider, OCRResult, OCRTimeout, OCRUnavailable, OCRWord
+from .preprocess import prepare, uneven_lighting
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +84,7 @@ class TesseractProvider(OCRProvider):
 
         text = ""
         words: list[OCRWord] = []
+        gate_confidences: list[float] = []
 
         deadline = time.monotonic() + settings.ocr_max_seconds
         pages_done = 0
@@ -112,24 +115,28 @@ class TesseractProvider(OCRProvider):
                     continue
 
                 try:
-                    ocr = pytesseract.image_to_data(
-                        images[0],
-                        lang=languages,
-                        output_type=Output.DICT,
-                        timeout=settings.ocr_page_timeout_s,
-                    )
-                except TesseractNotFoundError as exc:
-                    raise OCRUnavailable(
-                        "Tesseract is not installed or not on PATH (set TESSERACT_CMD)."
-                    ) from exc
-                except RuntimeError as exc:  # pytesseract's timeout error
-                    raise OCRTimeout(f"OCR timed out on page {page_no}: {exc}") from exc
+                    page_text, page_words = _read_page(images[0], languages, page_no)
+                    # Trust in the document (and so whether the AI may use
+                    # it) is judged on the page as scanned: a cleaned-up copy
+                    # can read garbled text with high confidence.
+                    gate_confidences.extend(c for _, _, c in page_words)
+                    mode = settings.ocr_preprocess
+                    if mode == "always" or (mode == "auto" and (
+                        _reads_badly(page_words) or uneven_lighting(images[0]) > settings.ocr_uneven_light
+                    )):
+                        # Second attempt on a cleaned-up image (even light,
+                        # no speckle, straightened); keep whichever reads better.
+                        # Uneven light counts as reading badly even at high
+                        # confidence: Tesseract silently skips the dark part.
+                        text2, words2 = _read_page(prepare(images[0]), languages, page_no)
+                        if mode == "always" or _page_score(words2) > _page_score(page_words):
+                            words2 = _distrust_unconfirmed_numbers(text2, words2, page_text)
+                            page_text, page_words = text2, words2
                 finally:
                     for img in images:
                         img.close()
 
                 pages_done += 1
-                page_text, page_words = _page_from_data(ocr)
                 if not page_text:
                     continue
                 if text:
@@ -141,7 +148,7 @@ class TesseractProvider(OCRProvider):
                     for s, e, c in page_words
                 )
 
-        confidences = [w.confidence for w in words]
+        confidences = gate_confidences
         confidence = sum(confidences) / len(confidences) if confidences else None
         return OCRResult(
             text=text,
@@ -151,6 +158,51 @@ class TesseractProvider(OCRProvider):
             word_count=len(words),
             words=tuple(words),
         )
+
+
+def _read_page(image, languages: str, page_no: int) -> tuple[str, list[tuple[int, int, float]]]:
+    try:
+        ocr = pytesseract.image_to_data(
+            image,
+            lang=languages,
+            output_type=Output.DICT,
+            timeout=settings.ocr_page_timeout_s,
+        )
+    except TesseractNotFoundError as exc:
+        raise OCRUnavailable("Tesseract is not installed or not on PATH (set TESSERACT_CMD).") from exc
+    except RuntimeError as exc:  # pytesseract's timeout error
+        raise OCRTimeout(f"OCR timed out on page {page_no}: {exc}") from exc
+    return _page_from_data(ocr)
+
+
+def _reads_badly(words: list[tuple[int, int, float]]) -> bool:
+    """Worth a second attempt: few words, or a low average confidence."""
+    if len(words) < 15:
+        return True
+    return sum(c for _, _, c in words) / len(words) < settings.ocr_retry_below
+
+
+def _distrust_unconfirmed_numbers(
+    text: str, words: list[tuple[int, int, float]], first_text: str
+) -> list[tuple[int, int, float]]:
+    """A number the cleaned-up read found that the first read did not see
+    the same way is not trusted, however confident Tesseract is: its
+    confidence is capped below the "uncertain" line, so the fact is flagged
+    and masked for the AI. Numbers both reads agree on keep their score."""
+    seen_first = set(re.findall(r"[0-9०-९]+", first_text))
+    cap = settings.ocr_uncertain_word_confidence - 1
+    out = []
+    for s, e, c in words:
+        digits = re.findall(r"[0-9०-९]+", text[s:e])
+        if digits and any(d not in seen_first for d in digits):
+            c = min(c, cap)
+        out.append((s, e, c))
+    return out
+
+
+def _page_score(words: list[tuple[int, int, float]]) -> float:
+    """More words read, and read confidently, is better."""
+    return sum(c for _, _, c in words if c >= 60)
 
 
 def _page_from_data(ocr: dict) -> tuple[str, list[tuple[int, int, float]]]:

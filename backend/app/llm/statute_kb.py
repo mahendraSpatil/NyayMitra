@@ -45,7 +45,8 @@ PROVISIONS: tuple[Provision, ...] = (
             "is not counted. No undertrial can be kept in jail longer than the maximum sentence for the offence. "
             "Under BNSS the jail superintendent must apply to the court once the period is completed."
         ),
-        patterns=(r"436\s*-?\s*a", r"\b479\b", r"undertrial", r"under-trial", r"how long.*(jail|prison|inside|without (a )?(verdict|trial|judgment))",
+        patterns=(r"436\s*-?\s*a", r"\b479\b", r"undertrial", r"under-trial", r"विचाराधीन", r"अंडरट्रायल",
+                  r"(कितने|किती)\s+(दिन|दिवस|साल|वर्ष).*(जेल|कैद|तुरुंग|कारागृह)", r"how long.*(jail|prison|inside|without (a )?(verdict|trial|judgment))",
                   r"(half|one.third).*(sentence|punishment)", r"personal bond", r"(kept|keep|stay).*(jail|prison)"),
     ),
     Provision(
@@ -58,7 +59,7 @@ PROVISIONS: tuple[Provision, ...] = (
             "called default bail, if they apply for it and are ready to give bail. The right must be claimed "
             "before the charge sheet is filed."
         ),
-        patterns=(r"charge.?sheet", r"chargesheet", r"\b167\b", r"\b187\b", r"default bail", r"60 days", r"90 days",
+        patterns=(r"charge.?sheet", r"chargesheet", r"आरोप\s?पत्र", r"चार्जशीट", r"दोषारोपपत्र", r"\b167\b", r"\b187\b", r"default bail", r"60 days", r"90 days",
                   r"police custody", r"judicial custody", r"remand"),
     ),
     Provision(
@@ -68,7 +69,8 @@ PROVISIONS: tuple[Provision, ...] = (
             "A person arrested without a warrant must be produced before the nearest magistrate within 24 hours, "
             "not counting travel time. Police cannot keep them longer without the magistrate's order."
         ),
-        patterns=(r"24 hours", r"twenty.four hours", r"\b57\b", r"\b58\b", r"magistrate", r"produce", r"article 22"),
+        patterns=(r"24 hours", r"twenty.four hours", r"(24|२४)\s*(घंटे|घंटों|तास)", r"मजिस्ट्रेट", r"दंडाधिकारी",
+                  r"how many hours", r"\b57\b", r"\b58\b", r"magistrate", r"produce", r"article 22"),
     ),
     Provision(
         key="grounds_of_arrest",
@@ -80,7 +82,7 @@ PROVISIONS: tuple[Provision, ...] = (
         ),
         # Not "why was he arrested?" — that asks about the case's facts, and
         # with this rule in view the model claimed police broke it.
-        patterns=(r"grounds? of arrest", r"right to know", r"(police|they) (did not|didn't|never) (tell|inform)",
+        patterns=(r"grounds? of arrest", r"right to know", r"गिरफ्तारी\s+(का|के)\s+कारण", r"अटकेचे\s+कारण", r"(police|they) (did not|didn't|never) (tell|inform)",
                   r"\b50a?\b", r"\b47\b", r"\b48\b", r"(inform|tell).*(family|relative)"),
     ),
     Provision(
@@ -90,7 +92,7 @@ PROVISIONS: tuple[Provision, ...] = (
             "For a bailable offence, bail is a right: the police or the court must release the person once they give "
             "bail (with or without sureties). A poor person who cannot arrange sureties can be released on a personal bond."
         ),
-        patterns=(r"bailable", r"\bbail\b", r"\b436\b(?!\s*-?\s*a)", r"\b478\b", r"surety", r"sureties"),
+        patterns=(r"bailable", r"\bbail\b", r"\b436\b(?!\s*-?\s*a)", r"\b478\b", r"surety", r"sureties", r"जमानत", r"जामीन"),
     ),
     Provision(
         key="non_bailable_bail",
@@ -101,7 +103,8 @@ PROVISIONS: tuple[Provision, ...] = (
             "The court looks at things like how serious the offence is, the evidence, and whether the person might "
             "run away or influence witnesses. The family's lawyer files the bail application."
         ),
-        patterns=(r"\bbail\b", r"non.bailable", r"\b437\b", r"\b439\b", r"\b480\b", r"\b483\b", r"get out", r"release"),
+        patterns=(r"\bbail\b", r"non.bailable", r"\b437\b", r"\b439\b", r"\b480\b", r"\b483\b", r"get out", r"release",
+                  r"जमानत", r"जामीन", r"रिहा", r"सुटका"),
     ),
     Provision(
         key="legal_aid",
@@ -112,6 +115,8 @@ PROVISIONS: tuple[Provision, ...] = (
             "cannot afford a lawyer, the court must give one at the State's cost."
         ),
         patterns=(r"legal aid", r"free (lawyer|advocate|legal)", r"afford", r"no (lawyer|advocate)", r"\bdlsa\b",
+                  r"वकील\s+नहीं", r"वकील\s+नाही", r"मुफ्त", r"मोफत", r"कानूनी\s+सहायता", r"विधी\s+सेवा",
+                  r"पैसे\s+(भी\s+)?(नहीं|नाहीत|नाही)",
                   r"\b304\b", r"\b341\b", r"39a", r"(need|get|find).*(lawyer|advocate)"),
     ),
     Provision(
@@ -120,7 +125,7 @@ PROVISIONS: tuple[Provision, ...] = (
         summary=(
             "An arrested person may meet a lawyer of their choice during interrogation, though not for the whole of it."
         ),
-        patterns=(r"\b41d\b", r"\b38\b", r"meet.*(lawyer|advocate)", r"talk to.*(lawyer|advocate)", r"interrogat"),
+        patterns=(r"\b41d\b", r"\b38\b", r"meet.*(lawyer|advocate)", r"वकील\s+से\s+मिल", r"वकिलाला\s+भेट", r"talk to.*(lawyer|advocate)", r"interrogat"),
     ),
 )
 
@@ -148,9 +153,113 @@ def find_provisions(question: str, limit: int = 2) -> list[Provision]:
     return [p for _, _, p in scored[:limit]]
 
 
-def statute_context(question: str, limit: int = 2) -> str:
-    """RELEVANT LAW block for the prompt ("" when nothing matches)."""
-    found = find_provisions(question, limit)
-    if not found:
+@dataclass(frozen=True)
+class Offence:
+    ipc: str
+    name: str
+    bns: str
+    punishment: str
+    cognizable: bool | None
+    bailable: bool | None
+    note: str = ""
+
+
+# Common IPC offences: punishment (IPC), classification in the First
+# Schedule of the CrPC 1973, and the BNS 2023 section that replaced it.
+# Same review rule as PROVISIONS above (KB_REVIEWED_BY). State amendments
+# can change a classification; the summary says so.
+OFFENCES: dict[str, Offence] = {o.ipc: o for o in (
+    Offence("302", "murder", "103(1)", "death or imprisonment for life, and fine", True, False),
+    Offence("304A", "causing death by negligence", "106(1)", "up to 2 years, or fine, or both", True, True,
+            "Section 106(1) BNS raises the maximum to 5 years."),
+    Offence("307", "attempt to murder", "109", "up to 10 years and fine; up to life imprisonment if hurt is caused", True, False),
+    Offence("323", "voluntarily causing hurt", "115(2)", "up to 1 year, or fine up to Rs 1,000, or both", False, True),
+    Offence("354", "assault or criminal force on a woman to outrage her modesty", "74", "1 to 5 years and fine", True, False),
+    Offence("376", "rape", "64", "rigorous imprisonment of at least 10 years, up to life, and fine", True, False),
+    Offence("379", "theft", "303(2)", "up to 3 years, or fine, or both", True, False),
+    Offence("392", "robbery", "309(4)", "rigorous imprisonment up to 10 years and fine (up to 14 years on a highway at night)", True, False),
+    Offence("406", "criminal breach of trust", "316(2)", "up to 3 years, or fine, or both", True, False),
+    Offence("411", "dishonestly receiving stolen property", "317(2)", "up to 3 years, or fine, or both", True, False),
+    Offence("420", "cheating", "318(4)", "up to 7 years and fine", True, False),
+    Offence("498A", "cruelty to a woman by her husband or his relatives", "85", "up to 3 years and fine", True, False),
+    Offence("506", "criminal intimidation", "351(2)", "up to 2 years, or fine, or both (up to 7 years for a threat to kill or cause grievous hurt)", False, True),
+    Offence("34", "acts done by several persons with a common intention", "3(5)", "not an offence by itself: each person is liable as if he alone did the act", None, None),
+)}
+
+# Questions about the charge itself, where the case's own sections help.
+_CHARGE_WORDS = re.compile(
+    r"bail|punish|sentence|jail term|years|offen[cs]e|charge|section|crime|accused of|serious|cognizable|"
+    r"जमानत|जामीन|सजा|शिक्षा|अपराध|गुन्हा|धारा|कलम", re.IGNORECASE)
+_SECTION_IN_TEXT = re.compile(r"(?<![\d(])(\d{2,3}[A-Za-z]?)(?![\d)])")
+
+
+def _offence_text(o: Offence) -> str:
+    """Bail class first: a small model weighs the opening words most, and
+    calling a non-bailable offence bailable is the costliest mistake."""
+    head = f"Section {o.ipc} IPC ({o.name})"
+    if o.bailable is None:
+        kind = ""
+    elif o.bailable:
+        kind = (f": BAILABLE and {'cognizable' if o.cognizable else 'non-cognizable'} under the First Schedule of the CrPC, "
+                "so bail is a right.")
+    else:
+        kind = (f": NON-BAILABLE and {'cognizable' if o.cognizable else 'non-cognizable'} under the First Schedule of the CrPC, "
+                "so bail is not automatic: the court decides.")
+    text = (f"{head}{kind or '.'} Punishment under the IPC: {o.punishment}. It is now Section {o.bns} BNS."
+            f"{' ' + o.note if o.note else ''}")
+    if kind:
+        text += " A state amendment can change the classification; the lawyer can confirm."
+    return text
+
+
+def offences_for(question: str, case_sections: tuple[str, ...] = ()) -> list[Offence]:
+    """Offences the question names by section number, plus the case's own
+    charged sections when the question is about the charge or bail."""
+    wanted: list[str] = [m.group(1).upper() for m in _SECTION_IN_TEXT.finditer(question)]
+    if _CHARGE_WORDS.search(question):
+        wanted += [c.upper() for c in case_sections]
+    seen, out = set(), []
+    for number in wanted:
+        if number in OFFENCES and number not in seen:
+            seen.add(number)
+            out.append(OFFENCES[number])
+    return out
+
+
+def _matches(question: str, limit: int, case_sections: tuple[str, ...]) -> tuple[list[Offence], list[Provision]]:
+    offences = offences_for(question, case_sections)
+    found = find_provisions(question, limit + 1 if offences else limit)
+    # When the offence's bail class is known, the summary for the other
+    # class only invites a wrong mix-up ("theft is bailable").
+    kinds = {o.bailable for o in offences if o.bailable is not None}
+    if kinds == {False}:
+        found = [p for p in found if p.key != "bailable_bail"]
+    elif kinds == {True}:
+        found = [p for p in found if p.key != "non_bailable_bail"]
+    return offences, found[:limit]
+
+
+def law_for(question: str, case_sections: tuple[str, ...] = (), limit: int = 2) -> tuple[list[Offence], list[Provision]]:
+    """The offences and provisions statute_context() puts in RELEVANT LAW."""
+    return _matches(question, limit, case_sections)
+
+
+def statute_context(question: str, limit: int = 2, case_sections: tuple[str, ...] = ()) -> str:
+    """RELEVANT LAW block for the prompt ("" when nothing matches).
+    case_sections: IPC section numbers the case is charged under ("379")."""
+    offences, found = _matches(question, limit, case_sections)
+    if not found and not offences:
         return ""
-    return LAW_HEADER + "\n\n" + "\n\n".join(f"{p.title}:\n{p.summary}" for p in found)
+    parts = [_offence_text(o) for o in offences]  # the most specific first
+    parts += [f"{p.title}:\n{p.summary}" for p in found]
+    return LAW_HEADER + "\n\n" + "\n\n".join(parts)
+
+
+def question_topics(question: str, case_sections: tuple[str, ...] = ()) -> list[str]:
+    """Short English names of what the question is about, from the same
+    matches statute_context() uses ("free lawyer", "theft"). Given to the
+    model next to a Hindi or Marathi question so it knows what is asked."""
+    offences, found = _matches(question, 2, case_sections)
+    out = [f"Section {o.ipc} IPC ({o.name})" for o in offences]
+    out += [p.title.split(" — ", 1)[-1] for p in found]
+    return out

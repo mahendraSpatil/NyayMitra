@@ -428,3 +428,23 @@ def test_act_from_an_earlier_clause_is_not_borrowed():
     fields = _typed("The IPC was amended in 2005. Separately, the officer cited Section 41 for arrest.")
     (f,) = [f for f in fields if f.kind == "section"]
     assert f.value == "41"
+
+
+# --- OCR confusions in FIR numbers (measured on degraded scans) ---
+
+@pytest.mark.parametrize("raw", ["F.1.R. No. 214/2026", "F.IL.R. No. 214/2026", "FI.R. No. 214/2026"])
+def test_fir_label_misread_by_ocr_is_still_found(raw):
+    fir = [f for f in _typed(raw) if f.kind == "fir_number"]
+    assert [f.value for f in fir] == ["214/2026"]
+
+
+@pytest.mark.parametrize("raw", ["FIR No. 214|2026", "FIR No. 214] 2026"])
+def test_fir_with_unclear_slash_is_found_and_flagged(raw):
+    (fir,) = [f for f in _typed(raw) if f.kind == "fir_number"]
+    assert fir.value == "214/2026"
+    assert "separator_unclear" in [i["code"] for i in fir.issues]
+
+
+def test_hindi_possessive_between_act_and_section():
+    sections = [f.value for f in _typed("भारतीय दंड संहिता की धारा 379 के अंतर्गत मामला दर्ज") if f.kind == "section"]
+    assert sections == ["379 IPC"]

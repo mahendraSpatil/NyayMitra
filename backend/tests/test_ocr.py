@@ -257,10 +257,17 @@ def test_real_scan_word_spans_line_up_with_the_text():
 
 
 @needs_engine
-def test_real_degraded_scan_is_not_trusted():
+def test_real_degraded_scan_is_not_trusted_unless_read_correctly():
     """A third-generation-photocopy stand-in: blurry, speckled, tilted,
-    low resolution. Whatever the engine reads, it must NOT come back as
-    ocr_extracted — confident-looking garbage is the failure this whole
-    gate exists to prevent."""
+    low resolution. Confident-looking garbage is the failure this whole
+    gate exists to prevent, so the scan must either come back as
+    ocr_low_confidence, or be read correctly.
+
+    Which one depends on the Tesseract build: 5.4.0 on Windows rated this
+    page low; 5.3.4 on Ubuntu (GitHub Actions) reads it almost perfectly at
+    94%. Both are safe. A misread that is still trusted is not."""
     r = extract_document(_scan_pdf(blur=4, noise=0.02, rot=3, scale=0.5))
-    assert r.status == "ocr_low_confidence", (r.status, r.confidence, r.text)
+    if r.status == "ocr_low_confidence":
+        return
+    assert r.status == "ocr_extracted", (r.status, r.confidence)
+    assert "Section 379" in r.text and "14 March 2026" in r.text, (r.confidence, r.text)

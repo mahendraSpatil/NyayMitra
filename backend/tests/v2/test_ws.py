@@ -173,3 +173,20 @@ def test_close_case_sockets_for_user_disconnects_a_removed_member(
             future.result(timeout=2)
 
             ws.receive_text()  # closed — raises
+
+
+def test_broadcast_after_the_event_loop_closed_is_dropped_not_raised():
+    """A write after the app's loop has shut down (between test apps, or
+    during shutdown) used to raise "Event loop is closed" and fail the
+    HTTP request; a live update is never worth failing the request for."""
+    import asyncio
+    import uuid
+
+    from app.services.v2.connections import ConnectionManager
+
+    m = ConnectionManager()
+    loop = asyncio.new_event_loop()
+    m.bind_loop(loop)
+    loop.close()
+    m.broadcast_case_sync(uuid.uuid4(), {"type": "hearings_changed"})  # must not raise
+    m.broadcast_user_sync(uuid.uuid4(), {"type": "tasks_changed"})

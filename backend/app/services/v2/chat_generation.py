@@ -14,13 +14,15 @@ overflow is shared by every route in the app) for as long as a chat
 reply is in flight.
 """
 
+import json
 import re
 from dataclasses import replace
 
 from ...config import settings
+from ...llm.answer_checks import check_answer, collapse_repeats
 from ...llm.base import LLMProvider, LLMResult
-from ...llm.prompts import build_alpaca_prompt, build_messages, select_excerpt
-from ...llm.statute_kb import statute_context
+from ...llm.prompts import build_alpaca_prompt, build_messages, neutralise_instructions, select_excerpt
+from ...llm.statute_kb import law_for, question_topics, statute_context
 from .case_document_context import DocumentContext
 
 
@@ -30,6 +32,7 @@ async def generate_draft(
     question: str,
     llm: LLMProvider,
 ) -> LLMResult:
+    documents = [replace(d, text=neutralise_instructions(d.text)) for d in documents]
     excerpt = select_excerpt(documents, question)
     if excerpt and any(d.text_source == "ocr" for d in documents):
         # OCR can misread digits and letters. Tell the model so it flags
@@ -42,21 +45,54 @@ async def generate_draft(
     # RELEVANT LAW: short summaries from app/llm/statute_kb.py picked by
     # keyword match on the question ("" when nothing matches), so law
     # answers come from checked text instead of the model's memory.
-    law = statute_context(question) if settings.statute_kb_enabled else ""
-    if settings.llm_prompt_format == "alpaca":
-        result = await llm.complete(
-            build_alpaca_prompt(case_details, excerpt, law, question),
+    case_sections = _case_ipc_sections(case_details)
+    law = statute_context(question, case_sections=case_sections) if settings.statute_kb_enabled else ""
+    asked = question
+    if _DEVANAGARI.search(question):
+        # The model reads Hindi/Marathi poorly; name the topic in English.
+        topics = question_topics(question, case_sections) if settings.statute_kb_enabled else []
+        if topics:
+            asked = f"{question} (in English: a question about {', '.join(topics)})"
+
+    async def ask(repeat_penalty: float | None) -> LLMResult:
+        if settings.llm_prompt_format == "alpaca":
+            return await llm.complete(
+                build_alpaca_prompt(case_details, excerpt, law, asked),
+                max_tokens=settings.llm_max_tokens,
+                temperature=settings.llm_temperature,
+                stop=settings.llm_alpaca_stop,
+                repeat_penalty=repeat_penalty,
+            )
+        return await llm.generate(
+            build_messages(case_details, excerpt, law, asked),
             max_tokens=settings.llm_max_tokens,
             temperature=settings.llm_temperature,
-            stop=settings.llm_alpaca_stop,
         )
-    else:
-        result = await llm.generate(
-            build_messages(case_details, excerpt, law, question),
-            max_tokens=settings.llm_max_tokens,
-            temperature=settings.llm_temperature,
-        )
-    return replace(result, text=drop_assumed_relation(strip_echoed_question(result.text, question)))
+
+    result = await ask(settings.llm_repeat_penalty)
+    if collapse_repeats(result.text)[1] >= 3:
+        # Stuck in a loop (the same sentence 3+ times): what it says is not
+        # reliable either. One more try, penalising repeated words.
+        result = await ask(settings.llm_retry_repeat_penalty)
+    text = drop_assumed_relation(strip_echoed_question(result.text, question))
+    if settings.answer_checks_enabled:
+        case_text = json.dumps(case_details, ensure_ascii=False, default=str) + "\n" + "\n".join(d.text for d in documents)
+        offences, provisions = law_for(question, case_sections) if settings.statute_kb_enabled else ([], [])
+        text = check_answer(text, question, offences, case_text, provisions)
+    return replace(result, text=text)
+
+
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+
+
+def _case_ipc_sections(case_details: dict) -> tuple[str, ...]:
+    """IPC section numbers from the case's confirmed facts ("Section 379 IPC" -> "379")."""
+    out = []
+    for fact in case_details.get("confirmedFactsFromDocuments") or []:
+        m = re.fullmatch(r"Section (\S+) IPC", str(fact.get("value", "")))
+        if fact.get("fact") == "section" and m:
+            out.append(m.group(1))
+    return tuple(out)
 
 
 def strip_echoed_question(text: str, question: str) -> str:

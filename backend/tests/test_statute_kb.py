@@ -67,3 +67,27 @@ def test_charge_sheet_question_does_not_pull_in_436a():
 
 def test_jail_duration_question_gets_436a():
     assert keys("How long will he stay in jail without a verdict?") == ["max_undertrial_detention"]
+
+
+def test_offence_named_in_question_gets_its_facts():
+    ctx = statute_context("Section 420 IPC is which section in the BNS?")
+    assert "Section 420 IPC (cheating): NON-BAILABLE" in ctx and "now Section 318(4) BNS" in ctx
+
+
+def test_case_section_used_for_a_bail_question_and_wrong_bail_class_dropped():
+    ctx = statute_context("Is his offence bailable?", case_sections=("379",))
+    assert "NON-BAILABLE" in ctx and "Section 379 IPC (theft)" in ctx
+    assert "bail in bailable offences" not in ctx
+
+
+def test_case_section_not_added_to_unrelated_questions():
+    assert statute_context("When was Ramesh arrested?", case_sections=("379",)) == ""
+
+
+def test_hindi_question_finds_legal_aid():
+    assert "free legal services" in statute_context("हमें वकील नहीं मिल रहा, पैसे भी नहीं हैं। क्या करें?")
+
+
+def test_bailable_offence_keeps_the_bailable_summary():
+    ctx = statute_context("Can he get bail?", case_sections=("323",))
+    assert "bail in bailable offences" in ctx and "non-bailable offences" not in ctx

@@ -134,6 +134,7 @@ class LocalLlamaProvider(LLMProvider):
         max_tokens: int = 400,
         temperature: float = 0.2,
         stop: list[str] | None = None,
+        repeat_penalty: float | None = None,
     ) -> LLMResult:
         """llama-server's native /completion endpoint: the prompt goes in
         exactly as written, with no chat template. Required for models
@@ -153,6 +154,9 @@ class LocalLlamaProvider(LLMProvider):
         }
         if stop_list:
             payload["stop"] = stop_list
+        if repeat_penalty is not None:
+            payload["repeat_penalty"] = repeat_penalty
+            payload["repeat_last_n"] = 128
 
         start = time.perf_counter()
         try:

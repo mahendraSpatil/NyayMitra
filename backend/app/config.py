@@ -51,6 +51,12 @@ class Settings:
     llm_timeout_s = float(os.environ.get("LLM_TIMEOUT_S", "120"))
     llm_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "400"))
     llm_temperature = float(os.environ.get("LLM_TEMPERATURE", "0.2"))
+    # llama-server's repeat penalty (None = the server's default). The retry
+    # value is used once when an answer repeats one sentence 3+ times.
+    llm_repeat_penalty = float(os.environ["LLM_REPEAT_PENALTY"]) if os.environ.get("LLM_REPEAT_PENALTY") else None
+    llm_retry_repeat_penalty = float(os.environ.get("LLM_RETRY_REPEAT_PENALTY", "1.15"))
+    # app/llm/answer_checks.py: fix answers that contradict checked facts.
+    answer_checks_enabled = os.environ.get("ANSWER_CHECKS", "true").lower() == "true"
     # Some chat templates reject a separate system role — set this if
     # llama-server errors on alternating-role/system-message validation.
     llm_merge_system = os.environ.get("LLM_MERGE_SYSTEM", "false").lower() == "true"
@@ -131,6 +137,17 @@ class Settings:
     # amounts/phone numbers on scans; set "false" to mask only numbers below
     # OCR_UNCERTAIN_WORD_CONFIDENCE.
     ocr_mask_all_numbers = os.environ.get("OCR_MASK_ALL_NUMBERS", "true").lower() == "true"
+    # Image clean-up before OCR (app/services/ocr/preprocess.py):
+    #   "auto"   - read the page as is; if it reads badly (average word
+    #              confidence under OCR_RETRY_BELOW, few words, or uneven
+    #              light over OCR_UNEVEN_LIGHT), read a
+    #              cleaned-up copy too and keep the better result
+    #   "always" - always use the cleaned-up copy;  "off" - never
+    ocr_preprocess = os.environ.get("OCR_PREPROCESS", "auto").lower()
+    ocr_retry_below = float(os.environ.get("OCR_RETRY_BELOW", "90"))
+    # ...or when the paper's lighting spread (preprocess.uneven_lighting,
+    # 0-255) is above this: scans measure 0-2, phone photos about 56.
+    ocr_uneven_light = float(os.environ.get("OCR_UNEVEN_LIGHT", "25"))
     # Optional absolute paths; empty means "look on PATH".
     tesseract_cmd = os.environ.get("TESSERACT_CMD", "")
     poppler_path = os.environ.get("POPPLER_PATH", "")

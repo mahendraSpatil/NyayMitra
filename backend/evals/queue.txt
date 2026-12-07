@@ -1,0 +1,4 @@
+# One "<variant> <split>" per line (split: dev, test or all). Variants: backend/evals/variants.py.
+# Run demo\run_chat_eval.cmd with llama-server up. Add "head" as a third word to run a line on
+# demo\.state\head\backend (a copy of an older commit) for a before/after comparison.
+baseline dev

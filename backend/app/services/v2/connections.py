@@ -135,8 +135,11 @@ class ConnectionManager:
         self._schedule(self.broadcast_user(user_id, message))
 
     def _schedule(self, coro) -> None:
-        if self._loop is None:
-            logger.warning("ConnectionManager used before bind_loop() — dropping broadcast")
+        if self._loop is None or self._loop.is_closed():
+            # Before startup, or after shutdown (and between tests that
+            # start and stop the app): a live update is a nice-to-have,
+            # never a reason to fail the request that triggered it.
+            logger.warning("ConnectionManager has no running event loop — dropping broadcast")
             coro.close()
             return
         future = asyncio.run_coroutine_threadsafe(coro, self._loop)

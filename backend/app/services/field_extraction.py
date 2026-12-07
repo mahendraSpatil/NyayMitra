@@ -134,9 +134,10 @@ _ANY_DATE_P = "(?:" + "|".join(
 _ANY_DATE = re.compile(_ANY_DATE_P, re.IGNORECASE)
 
 _FIR = re.compile(
-    r"(?:\bF\.?\s?I\.?\s?R\.?|\bC\.?\s?R\.?|\bCrime|गु\.?\s?र\.?|गुन्हा\s+रजि(?:स्टर)?|प्राथमिकी)"
+    # "F.I.R." as OCR misreads it too: "F.1.R.", "F.IL.R.", "FI.R."
+    r"(?:\bF\.?\s?[I1lL|]{1,2}\.?\s?R\.?|\bC\.?\s?R\.?|\bCrime|गु\.?\s?र\.?|गुन्हा\s+रजि(?:स्टर)?|प्राथमिकी)"
     r"\s*\)?\s*(?:No\.?|Number|नं\.?|क्र\.?|क्रमांक|संख्या)?\s*[:.\-]?\s*"
-    r"(\d{1,6})\s*(?:/|of)\s*(\d{4}|\d{2})(?!\d)",
+    r"(\d{1,6})\s*(?:(?:/|of)\s*(\d{4}|\d{2})(?!\d)|(?P<odd>[\[\]|]\s*|\s1)(20\d\d)(?!\d))",
     re.IGNORECASE,
 )
 _FIR_NUMBER_ONLY = re.compile(r"(?<!\d)(\d{1,6})\s*(?:/|of)\s*(\d{4}|\d{2})(?!\d)", re.IGNORECASE)
@@ -360,7 +361,9 @@ def _infer_date_role(text: str, start: int, end: int) -> tuple[str | None, str |
     return None, None
 
 
-_ACT_BEFORE = re.compile(rf"({_ACT_ALT})[\s,.:-]*$", re.IGNORECASE)
+# Hindi/Marathi put a possessive between the Act and the keyword:
+# "भारतीय दंड संहिता की धारा 379", "भारतीय दंड संहितेच्या कलम".
+_ACT_BEFORE = re.compile(rf"({_ACT_ALT})(?:ेच्या|च्या)?[\s,.:-]*(?:(?:की|के|का|ची|चा|चे|च्या)\s*)?$", re.IGNORECASE)
 
 
 def _act_just_before(norm: str, keyword_start: int) -> str | None:
@@ -479,8 +482,11 @@ def extract_fields(
     # 1. FIR numbers — first, so "FIR No. 214/2026" is never read as a date.
     for m in _FIR.finditer(norm):
         s, e = m.start(), m.end()
-        number, year_raw = m.group(1), m.group(2)
-        conf, page = score(m.start(1), m.end(2))
+        # Group 2 = year after "/" or "of"; group 4 = year after a "/" that
+        # OCR misread as "[", "|" or " 1" ("517 [2026", "587 12026").
+        year_group = 2 if m.group(2) else 4
+        number, year_raw = m.group(1), m.group(year_group)
+        conf, page = score(m.start(1), m.end(year_group))
         year = _expand_year(year_raw)
         f = FieldCandidate(
             KIND_FIR_NUMBER, None, text[s:e], f"{int(number)}/{year}", s, e, conf, page,
@@ -488,6 +494,8 @@ def extract_fields(
         )
         if len(year_raw) == 2:
             f.add_issue("two_digit_year", f"Year written as '{year_raw}', read as {year}.", blocking=False)
+        if m.group("odd"):
+            f.add_issue("separator_unclear", "The '/' in this FIR number was unclear in the scan.", blocking=False)
         if not MIN_YEAR <= year <= reference_date.year + 1:
             f.add_issue("implausible_year", f"Year {year} is not plausible for an FIR.", blocking=True)
         fields.append(f)

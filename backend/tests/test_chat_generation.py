@@ -35,3 +35,12 @@ def test_drop_assumed_relation():
     assert d("We will check your son's next hearing.") == "We will check the accused's next hearing."
     assert d("Ask your lawyer.") == "Ask your lawyer."
     assert d("He is the husband of the complainant.") == "He is the husband of the complainant."
+
+
+def test_case_ipc_sections_read_from_confirmed_facts():
+    from app.services.v2.chat_generation import _case_ipc_sections
+    details = {"confirmedFactsFromDocuments": [
+        {"fact": "section", "value": "Section 379 IPC"}, {"fact": "section", "value": "Section 303(2) BNS"},
+        {"fact": "arrest date", "value": "14 March 2026"}]}
+    assert _case_ipc_sections(details) == ("379",)
+    assert _case_ipc_sections({}) == ()
