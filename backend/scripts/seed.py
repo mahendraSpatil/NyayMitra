@@ -11,6 +11,7 @@ app.config), so just:
     python seed.py
 """
 
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,7 +26,9 @@ from app.db.base import SessionLocal, engine
 from app.db.models import Case, CaseEvent, CaseMember, Hearing, Task, User
 from app.security.passwords import hash_password
 
-DEV_PASSWORD = "NyayMitra@Dev1"
+# The repo is public, so this password is too: fine on a laptop, not on a
+# public server. deploy/setup.sh passes a random SEED_PASSWORD instead.
+DEV_PASSWORD = os.environ.get("SEED_PASSWORD") or "NyayMitra@Dev1"
 
 TEST_ACCOUNTS = [
     {"key": "advocate", "email": "advocate@nyaymitra.test", "display_name": "Adv. Rajesh Sharma", "role": "advocate"},

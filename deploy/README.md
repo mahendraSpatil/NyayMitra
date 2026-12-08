@@ -1,94 +1,133 @@
-# Deploying NyayMitra to a cloud VM
+# Deploying NyayMitra to Azure for Students
 
-One Linux VM runs everything: Postgres, the backend (with OCR), the AI
-model (llama.cpp) and Caddy (automatic HTTPS). Cloudinary stays as is.
-The Android app points at `https://<DOMAIN>`.
+One Ubuntu VM runs everything: Postgres, the backend (with OCR), the AI
+model (llama.cpp) and Caddy (automatic HTTPS). Cloudinary stays as it is.
+Phones find the server by themselves once it is published (step 6).
 
-Recommended: **Azure for Students** (no card; verify with your college
-email; $100 credit/year). VM size **Standard_B2as_v2** (2 vCPU, 8 GB RAM,
-about $0.05/hour in Central India). Stop (deallocate) the VM when you are
-not demoing and it costs almost nothing.
+**Cost.** Azure for Students gives $100 a year with no card (sign up with
+your `@vit.edu` email). The VM below costs about $0.05 an hour, plus about
+$6 a month for its disk and IP address even when stopped. Left on 24/7 the
+credit lasts about 2 months. Started only for demos and reviews (a couple
+of hours a day, with the nightly auto-shutdown in step 1 as a safety net),
+it lasts most of the year.
 
-> Student subscriptions only allow some regions and cap you at 4 cores.
-> If a size or region fails, try another allowed region; leave
-> "Availability zone" empty ("No infrastructure redundancy required").
+**Speed.** 2 cloud cores are slower than the laptop: a chat answer takes
+about 1–3 minutes. Everything else (login, cases, uploads, OCR) is quick.
 
-## 1. Create the VM (Azure portal)
+Checked end to end on 8 Dec 2026 (backend image build, migrations, demo
+accounts, health check, chat through the llama.cpp container), except
+Caddy's certificate, which needs the real domain.
 
-1. Create a resource -> Virtual machine.
-2. Image **Ubuntu Server 24.04 LTS**, size **Standard_B2as_v2**,
-   authentication **SSH public key** (download the .pem it creates).
-3. Inbound ports: allow **SSH (22), HTTP (80), HTTPS (443)**.
-4. Disk: Standard SSD, 64 GB is plenty.
-5. After it's created: VM -> Overview -> Public IP -> **Configuration** ->
-   DNS name label, e.g. `nyaymitra` -> Save. Your domain is now
-   `nyaymitra.<region>.cloudapp.azure.com`.
+## 1. Create the VM (Azure portal, about 10 minutes)
 
-## 2. Install Docker on the VM
+1. Sign up: <https://azure.microsoft.com/free/students> with your college email.
+2. Portal → **Create a resource** → **Virtual machine**:
+   - Resource group: new, `nyaymitra`
+   - Name: `nyaymitra`, Region: **(Asia Pacific) Central India**
+   - Availability options: **No infrastructure redundancy required**
+   - Image: **Ubuntu Server 24.04 LTS - x64 Gen2**
+   - Size: **Standard_B2as_v2** (2 vCPU, 8 GB). If it isn't offered, try
+     another Indian or Southeast Asian region; student subscriptions only
+     allow some.
+   - Authentication: **SSH public key**, username `azureuser`, key pair
+     name `nyaymitra_key` → it downloads `nyaymitra_key.pem` at the end.
+     Keep that file safe.
+   - Inbound ports: **SSH (22), HTTP (80), HTTPS (443)**
+   - Disks: OS disk **Standard SSD**, 32 GB is enough.
+3. **Review + create** → **Create** → **Download private key**.
+4. When it's done: **Go to resource** → under Public IP address click the IP
+   → **Configuration** → DNS name label `nyaymitra` (or any free name) →
+   **Save**. Your domain is now `nyaymitra.centralindia.cloudapp.azure.com`.
+5. VM → **Operations → Auto-shutdown** → On, 23:00, (UTC+05:30) → Save.
+   This stops it every night so the credit lasts.
 
-```bash
-ssh -i nyaymitra_key.pem azureuser@nyaymitra.<region>.cloudapp.azure.com
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER && exit      # log out and back in
+## 2. Log in to the VM (PowerShell on the laptop)
+
+```powershell
+cd $HOME\Downloads
+icacls nyaymitra_key.pem /inheritance:r /grant:r "$($env:USERNAME):R"
+ssh -i nyaymitra_key.pem azureuser@nyaymitra.centralindia.cloudapp.azure.com
 ```
 
-## 3. Get the code and the model onto the VM
+Type `yes` the first time. Everything below runs on the VM.
+
+## 3. Get the code
 
 ```bash
-# Private repo: create a fine-grained GitHub token with read access to this repo.
 git clone https://github.com/mahendraSpatil/NyayMitra.git
 cd NyayMitra/deploy
-mkdir -p models
 ```
 
-Copy the model from your laptop (PowerShell; ~4.4 GB, takes a while on
-home upload speeds):
+## 4. Get the AI model onto the VM (4.4 GB)
 
-```powershell
-scp -i nyaymitra_key.pem D:\models\nyaymitra-demo.gguf azureuser@nyaymitra.<region>.cloudapp.azure.com:~/NyayMitra/deploy/models/
-```
+Pick one:
 
-## 4. Configure and start
+- **Faster: straight from Google Drive.** Ask Vedant to set
+  `nyaymitra-v2.gguf` in his Drive to "Anyone with the link". `setup.sh`
+  asks for the link and downloads it at datacenter speed. He can turn
+  sharing off again afterwards.
+- **From the laptop** (a new PowerShell window; slow on home upload):
+  ```powershell
+  scp -i $HOME\Downloads\nyaymitra_key.pem D:\models\nyaymitra-v2.gguf azureuser@nyaymitra.centralindia.cloudapp.azure.com:~/NyayMitra/deploy/models/
+  ```
+  Run `mkdir -p ~/NyayMitra/deploy/models` on the VM first.
+
+Either way, `setup.sh` checks the file's SHA-256 against Vedant's manifest.
+
+## 5. Run the setup
 
 ```bash
-cp .env.prod.example .env.prod
-nano .env.prod          # DOMAIN, two generated secrets, Cloudinary values
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-docker compose -f docker-compose.prod.yml logs -f backend   # Ctrl+C to stop watching
-curl https://$(grep ^DOMAIN .env.prod | cut -d= -f2)/health
+bash setup.sh
 ```
 
-`{"status":"ok","llm":true,...}` means it's live. Caddy gets the HTTPS
-certificate automatically on first request (port 80 must be open).
+It asks for the domain and the three Cloudinary values (copy them from
+`D:\EDI_5\backend\.env`), generates the other secrets, installs Docker,
+starts everything, and creates the three demo accounts with a new random
+password. The first run takes about 10 minutes. Then:
 
-Create accounts through the app's Register screen. **Don't run
-`scripts/seed.py` here** — it creates test accounts with a password that is
-in the repo, which is fine on a laptop and not on a public server.
+```bash
+curl https://nyaymitra.centralindia.cloudapp.azure.com/health
+cat demo-accounts.txt          # the demo logins
+```
 
-## 5. Point the app at it
+`"llm":true` in the health answer means the model has loaded (it takes a
+minute or two after start).
 
-Either set the server in the app (sign-in screen -> server icon), or build
-an APK with it baked in:
+## 6. Point the phones at it (laptop)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\EDI_5\demo\build_apk.ps1 -ServerUrl https://nyaymitra.<region>.cloudapp.azure.com
+powershell -ExecutionPolicy Bypass -File D:\EDI_5\demo\use_cloud_server.ps1 -Url https://nyaymitra.centralindia.cloudapp.azure.com
 ```
+
+Installed apps pick the new address up by themselves within a minute.
+From then on `start_demo.ps1` leaves phones on the cloud server while it
+is up (add `-Publish` to move them back to the laptop).
+
+For a fresh APK with the address built in: GitHub → Settings → Secrets
+and variables → Actions → **Variables** → `API_BASE_URL` =
+`https://nyaymitra.centralindia.cloudapp.azure.com`, then Actions →
+Android APK → Run workflow.
 
 ## Day to day
 
-| Task | Command (in `~/NyayMitra/deploy`) |
+| Task | How |
 |---|---|
-| Update after a push | `git pull && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build` |
-| Logs | `docker compose -f docker-compose.prod.yml logs -f backend` |
-| Stop to save credit | Azure portal -> VM -> **Stop** (deallocates; disk and data stay) |
-| Start again | Azure portal -> VM -> **Start** (containers restart by themselves) |
+| Start for a demo | Portal → VM → **Start**; wait ~3 minutes (containers start by themselves) |
+| Stop to save credit | Portal → VM → **Stop** (data stays); auto-shutdown also does it nightly |
+| Update after a push | `cd ~/NyayMitra && git pull && cd deploy && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build` |
+| Backend logs | `docker compose -f docker-compose.prod.yml logs -f backend` |
+| Model logs | `docker compose -f docker-compose.prod.yml logs -f llama` |
+| Check credit left | Portal → search **Education** → Overview |
 
 ## Notes
 
-- Chat on 2 cloud vCPUs is slower than a laptop (expect 1-3 minutes per
-  answer); the timeouts here allow 4-5 minutes.
-- Data stays in the region you pick (Central India keeps case documents
-  in India).
-- Not yet built and run end to end — the Dockerfile and compose file were
-  written and checked for syntax only. Expect to fix small things on the
-  first `up --build`.
+- **Demo accounts.** `setup.sh` gives them a random password: the repo is
+  public, so the laptop's `NyayMitra@Dev1` would let anyone in.
+- **Open findings.** The study guide's findings (IDOR in confirm-upload, no
+  login rate limit, NUL crash) apply here too. Fine for a demo with test
+  data; fix them before real families use it.
+- **Data location.** Central India keeps the database and the model in
+  India. Uploaded files stay wherever your Cloudinary account stores them.
+- **Size.** If chat is too slow, `Standard_B4as_v2` (4 vCPU, 16 GB) is
+  about twice as fast and twice the price; set `LLAMA_THREADS=4` in
+  `.env.prod`. Student subscriptions allow at most 4 cores in total.

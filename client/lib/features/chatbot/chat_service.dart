@@ -29,10 +29,10 @@ class ChatReply {
 class ChatService {
   final _apiClient = ApiClient.instance;
 
-  // Above the backend's own LLM_TIMEOUT_S (120s default,
-  // backend/app/config.py) — this must never fire first and hide a real
-  // 503/response the server was about to send anyway.
-  static const _requestTimeout = Duration(seconds: 150);
+  // Above the backend's own LLM_TIMEOUT_S (120s on a laptop, 240s on the
+  // 2-vCPU cloud VM: deploy/docker-compose.prod.yml) — this must never
+  // fire first and hide a real 503/response the server was about to send.
+  static const _requestTimeout = Duration(seconds: 300);
 
   /// [caseId] is optional: the chatbot FAB is still portal-home-level for
   /// Advocate/NGO (no single "current case" there), so only callers that

@@ -9,6 +9,7 @@
   Optional:
     -NoAI                      skip llama-server (chat will say AI offline)
     -NoWatch                   exit after starting (no automatic tunnel repair)
+    -Publish                   point phones at this laptop even if the cloud server is up
     -Model v2|demo             which AI model (default v2; demo = the older Sept model)
     -LlamaExe / -ModelPath     if your files live elsewhere
 #>
@@ -24,7 +25,9 @@ param(
   # Must match LLM_BASE_URL in backend\.env.
   [int]$LlamaPort    = 8081,
   # Exit after starting instead of watching and repairing the tunnel.
-  [switch]$NoWatch
+  [switch]$NoWatch,
+  # Publish this laptop's address even while the cloud server is up.
+  [switch]$Publish
 )
 
 $ErrorActionPreference = "Stop"
@@ -242,6 +245,17 @@ function Publish-ServerUrl($url) {
   }
 }
 
+# The published address if it is NOT a laptop tunnel and it answers; else $null.
+function Get-PublishedCloudUrl {
+  try {
+    $t = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $pub = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/mahendraSpatil/NyayMitra/demo-server/server.json?t=$t" -TimeoutSec 10
+    $u = "$($pub.url)"
+    if ($u -and $u -notmatch "trycloudflare\.com" -and (Test-Public $u)) { return $u }
+  } catch {}
+  return $null
+}
+
 function Test-Public($url) {
   try { Invoke-RestMethod -Uri "$url/health" -TimeoutSec 15 | Out-Null; return $true } catch { return $false }
 }
@@ -289,6 +303,16 @@ function Open-AndPublish {
   if (-not $url) { Say "Tunnel did not report an address (see .state\tunnel-*.log)." "Yellow"; return $null }
   Set-Content -Path (Join-Path $State "url.txt") -Value $url -NoNewline
   for ($i = 0; $i -lt 30 -and -not (Test-Public $url); $i++) { Start-Sleep -Seconds 2 }
+  # When phones are pointed at the cloud server (deploy/, published by
+  # demo\use_cloud_server.ps1) and it is up, leave them there: a laptop
+  # tunnel dies when the laptop sleeps. -Publish takes over anyway.
+  $cloud = Get-PublishedCloudUrl
+  if ($cloud -and -not $Publish) {
+    Say "Phones use the cloud server $cloud (it is up), so this laptop's address was not published." "Yellow"
+    Say "Use it from a browser or type it in a debug build. To move phones to the laptop: add -Publish." "Yellow"
+    try { Set-Clipboard -Value $url } catch {}
+    return $url
+  }
   if (Publish-ServerUrl $url) {
     Say "Published $url - phones pick it up automatically." "Green"
   } else {

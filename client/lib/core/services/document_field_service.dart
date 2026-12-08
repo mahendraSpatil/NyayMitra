@@ -55,9 +55,9 @@ class DocumentFieldService {
     return _parse(response);
   }
 
-  // Above the backend's LLM_TIMEOUT_S (120s) — same reasoning as
-  // chat_service.dart: never cancel first and hide the server's answer.
-  static const _findTimeout = Duration(seconds: 150);
+  // Above the backend's LLM_TIMEOUT_S (120s laptop, 240s cloud VM) — same
+  // reasoning as chat_service.dart: never cancel first and hide the answer.
+  static const _findTimeout = Duration(seconds: 300);
 
   /// Ask the AI to point at facts the automatic passes missed. Everything
   /// it finds still needs a person to confirm it.
