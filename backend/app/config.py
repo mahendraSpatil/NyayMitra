@@ -2,11 +2,16 @@
 this module only reads from the environment."""
 
 import os
+import re
 
 from dotenv import load_dotenv
 from fastapi import HTTPException
 
 load_dotenv()
+
+
+def with_psycopg_driver(url: str) -> str:
+    return re.sub(r"^postgres(?:ql)?://", "postgresql+psycopg://", url)
 
 
 class Settings:
@@ -16,7 +21,9 @@ class Settings:
     # postgresql+psycopg://... — same var name Neon expects, so prod is
     # just a different value here. Local dev points at a Postgres running
     # in Docker (see .env's comment for the exact command/port).
-    database_url = os.environ.get("DATABASE_URL", "")
+    # Hosted Postgres (Neon, Render, Heroku-style) hands out postgres:// or
+    # postgresql:// URLs; SQLAlchemy needs the driver named.
+    database_url = with_psycopg_driver(os.environ.get("DATABASE_URL", ""))
     # Signs access + refresh tokens. A real secret — see app/security/tokens.py.
     jwt_secret = os.environ.get("JWT_SECRET", "")
     # Comma-separated, no wildcard — see app/main.py's CORSMiddleware setup
@@ -47,6 +54,11 @@ class Settings:
     # "no silent fallback" rule.
     llm_provider = os.environ.get("LLM_PROVIDER", "local")
     llm_base_url = os.environ.get("LLM_BASE_URL", "http://127.0.0.1:8080")
+    # Model on another machine behind a changing tunnel (deploy/README.md,
+    # "AI on the laptop"): where that machine publishes {"url": ...}, and
+    # the key its llama-server was started with (--api-key).
+    llm_discovery_url = os.environ.get("LLM_DISCOVERY_URL", "")
+    llm_api_key = os.environ.get("LLM_API_KEY", "")
     llm_model_name = os.environ.get("LLM_MODEL_NAME", "nyaymitra-demo")
     llm_timeout_s = float(os.environ.get("LLM_TIMEOUT_S", "120"))
     llm_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "400"))

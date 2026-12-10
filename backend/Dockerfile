@@ -27,5 +27,6 @@ RUN useradd --create-home --uid 10001 nyaymitra && chown -R nyaymitra /app
 USER nyaymitra
 
 EXPOSE 8000
-# Migrate, then serve. --proxy-headers: Caddy terminates HTTPS in front.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+# Migrate, seed demo accounts if SEED_PASSWORD is set, then serve on $PORT
+# (default 8000). --proxy-headers: Caddy or the host's proxy terminates HTTPS.
+CMD ["sh", "scripts/start.sh"]

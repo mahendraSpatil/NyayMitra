@@ -1,4 +1,61 @@
-# Deploying NyayMitra (Oracle Cloud Always Free)
+# Deploying NyayMitra
+
+Two ways, same app:
+
+- **A. Cloud backend + AI on the laptop** (what we use now): the backend
+  and database are on free cloud services and run 24/7; the AI model runs
+  on the team laptop. Chat is as fast as on the laptop, and works while
+  the laptop is on; everything else always works.
+- **B. Everything on one VM** (Oracle Always Free, below): needs a free
+  Arm VM, which Oracle often has no capacity for.
+
+## A. Cloud backend + AI on the laptop
+
+```
+phone ──https──▶ Render (backend, OCR) ──▶ Neon (Postgres)
+                      │
+                      └──https + key──▶ Cloudflare tunnel ──▶ laptop: llama-server (Vedant's model)
+```
+
+- **Render** (free web service, 512 MB): runs `backend/Dockerfile` from
+  `render.yaml`. It sleeps after 15 idle minutes and takes about a minute
+  to wake; the AI node pings it every 10 minutes while the laptop is on.
+- **Neon** (free Postgres, 0.5 GB): the database.
+- **The laptop** runs `demo/start_ai_node.ps1`: the model, locked with a
+  secret key, behind a Cloudflare quick tunnel. Its address changes on
+  every restart, so the script publishes it to branch `ai-node`
+  (`llm.json`), and the backend reads it from there (`LLM_DISCOVERY_URL`)
+  and sends the key (`LLM_API_KEY`). Without the key llama-server refuses.
+- **Laptop off:** login, cases, hearings, uploads and OCR keep working;
+  chat answers "AI is offline". OCR on the free plan is slow (about 30 s
+  per scanned page); typed PDFs are instant.
+
+Checked on 10 Dec 2026: the backend image in a 512 MB / 0.1 CPU container
+(migrations, demo accounts, OCR on the real test scans, peak under 512 MB),
+llama-server refusing requests without the key, and the backend finding a
+moved tunnel (`tests/test_remote_model.py`).
+
+### Setup (once)
+
+1. **Laptop:** run `demo\start_ai_node.ps1` once. It creates the key in
+   `demo\.state\ai_node_key.txt` and publishes the model's address.
+2. **Neon:** sign up at <https://neon.tech> (GitHub login), create a
+   project in **Asia Pacific (Singapore)**, copy the connection string.
+3. **Render:** sign up at <https://render.com> (GitHub login) → **New →
+   Blueprint** → this repo. Fill in when asked:
+   `DATABASE_URL` (Neon string), the three `CLOUDINARY_*` values (from
+   `backend\.env`), `LLM_API_KEY` (the key file's contents) and
+   `SEED_PASSWORD` (any password for the demo accounts).
+4. **Phones:** `demo\use_cloud_server.ps1 -Url https://nyaymitra.onrender.com`
+   (Render shows the exact address).
+
+### Day to day
+
+- Demo or review: start `demo\start_ai_node.ps1` on the laptop, leave the window open.
+- Code changes reach Render by themselves on every push to `main`.
+- Logs: Render dashboard → nyaymitra → Logs.
+
+## B. Everything on one VM (Oracle Cloud Always Free)
 
 One Ubuntu VM runs everything: Postgres, the backend (with OCR), the AI
 model (llama.cpp) and Caddy (automatic HTTPS). Cloudinary stays as it is.
@@ -21,13 +78,13 @@ demo accounts, health check, chat through the llama.cpp container (which
 also ships for Arm), and the firewall step. The HTTPS certificate needs
 the real VM.
 
-## 1. Sign up (about 10 minutes)
+### 1. Sign up (about 10 minutes)
 
 <https://www.oracle.com/cloud/free/> → **Start for free**. Choose home
 region **India West (Mumbai)** or **India South (Hyderabad)**. It can't be
 changed later, and Always Free VMs only run in the home region.
 
-## 2. Create the VM (Oracle console)
+### 2. Create the VM (Oracle console)
 
 Menu → **Compute → Instances → Create instance**:
 
@@ -53,7 +110,7 @@ Security Lists) → Default Security List → **Add Ingress Rules**:
 
 (Port 22 is already open. `setup.sh` opens 80/443 in the VM's own firewall too.)
 
-## 3. Log in to the VM (PowerShell on the laptop)
+### 3. Log in to the VM (PowerShell on the laptop)
 
 ```powershell
 cd $HOME\Downloads
@@ -63,7 +120,7 @@ ssh -i (Get-Item .\ssh-key-*.key).Name ubuntu@<public IP from the instance page>
 
 Type `yes` the first time. Everything below runs on the VM.
 
-## 4. Get the code and the model
+### 4. Get the code and the model
 
 ```bash
 git clone https://github.com/mahendraSpatil/NyayMitra.git
@@ -84,7 +141,7 @@ The model (4.4 GB), pick one:
 
 Either way, `setup.sh` checks the file's SHA-256 against Vedant's manifest.
 
-## 5. Run the setup
+### 5. Run the setup
 
 ```bash
 bash setup.sh
@@ -102,7 +159,7 @@ curl https://<domain>/health    # "llm":true once the model has loaded (~2 min)
 cat demo-accounts.txt           # the demo logins
 ```
 
-## 6. Point the phones at it (laptop)
+### 6. Point the phones at it (laptop)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File D:\EDI_5\demo\use_cloud_server.ps1 -Url https://<domain>
@@ -116,7 +173,7 @@ For a fresh APK with the address built in: GitHub → Settings → Secrets
 and variables → Actions → **Variables** → `API_BASE_URL` =
 `https://<domain>`, then Actions → Android APK → Run workflow.
 
-## Day to day
+### Day to day
 
 | Task | How (in `~/NyayMitra/deploy`) |
 |---|---|
@@ -127,7 +184,7 @@ and variables → Actions → **Variables** → `API_BASE_URL` =
 
 It can stay on all the time: Always Free doesn't run out.
 
-## Notes
+### Notes
 
 - **Idle VMs.** Oracle may reclaim Always Free VMs that stay almost
   unused (CPU, network and memory all low) for a week. The loaded model

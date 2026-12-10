@@ -117,9 +117,15 @@ $ModelFormat = @{ v2 = "alpaca"; demo = "chat" }[$Model]
 $ModelName   = @{ v2 = "nyaymitra-v2"; demo = "nyaymitra-demo" }[$Model]
 if (-not $ModelPath) { $ModelPath = "D:\models\$ModelName.gguf" }
 
+# The AI node's key (start_ai_node.ps1): if it exists, llama-server is
+# started locked with it and the local backend sends it too.
+$AiKeyFile = Join-Path $State "ai_node_key.txt"
+$AiKey = if (Test-Path $AiKeyFile) { (Get-Content $AiKeyFile -Raw).Trim() } else { "" }
+
 # Which model file the running llama-server has loaded (or $null).
 function Get-LoadedModel($port) {
-  try { return [string](Invoke-RestMethod -Uri "http://127.0.0.1:$port/v1/models" -TimeoutSec 5).data[0].id } catch { return $null }
+  $h = if ($AiKey) { @{ Authorization = "Bearer $AiKey" } } else { @{} }
+  try { return [string](Invoke-RestMethod -Uri "http://127.0.0.1:$port/v1/models" -Headers $h -TimeoutSec 5).data[0].id } catch { return $null }
 }
 
 # Stops whatever process listens on $port (only called after confirming
@@ -151,8 +157,10 @@ if (-not $NoAI) {
     if (-not (Test-Path $LlamaExe))  { Fail "llama-server not found at $LlamaExe (use -LlamaExe, or -NoAI)." }
     if (-not (Test-Path $ModelPath)) { Fail "Model not found at $ModelPath (use -ModelPath, or -NoAI)." }
     Say "Starting llama-server (AI model, loads ~4 GB)..."
-    $p = Start-Process -FilePath $LlamaExe -PassThru -WindowStyle Minimized -ArgumentList @(
-      "-m", "`"$ModelPath`"", "--host", "127.0.0.1", "--port", "$LlamaPort", "-c", "4096")
+    $llamaArgs = @("-m", "`"$ModelPath`"", "--host", "127.0.0.1", "--port", "$LlamaPort", "-c", "4096")
+    # Same lock as start_ai_node.ps1, so either launcher can start the model.
+    if ($AiKey) { $llamaArgs += @("--api-key", $AiKey) }
+    $p = Start-Process -FilePath $LlamaExe -PassThru -WindowStyle Minimized -ArgumentList $llamaArgs
     Save-Pid "llama" $p
     Wait-Port $LlamaPort 180 "llama-server" | Out-Null
     # Port opens before the model finishes loading; wait for real readiness.
@@ -183,7 +191,7 @@ if (Test-Port 8000) {
 Say "Starting backend (uvicorn on 127.0.0.1:8000, model $ModelName, $ModelFormat prompts)..."
 $p = Start-Process -FilePath "powershell" -PassThru -WorkingDirectory $Backend -ArgumentList @(
   "-NoExit", "-Command",
-  "`$host.UI.RawUI.WindowTitle='NyayMitra backend'; `$env:LLM_PROMPT_FORMAT='$ModelFormat'; `$env:LLM_MODEL_NAME='$ModelName'; `$env:LLM_BASE_URL='http://127.0.0.1:$LlamaPort'; & '$py' -m uvicorn app.main:app --host 127.0.0.1 --port 8000")
+  "`$host.UI.RawUI.WindowTitle='NyayMitra backend'; `$env:LLM_PROMPT_FORMAT='$ModelFormat'; `$env:LLM_MODEL_NAME='$ModelName'; `$env:LLM_BASE_URL='http://127.0.0.1:$LlamaPort'; `$env:LLM_API_KEY='$AiKey'; & '$py' -m uvicorn app.main:app --host 127.0.0.1 --port 8000")
 Save-Pid "backend" $p
 Wait-Port 8000 60 "Backend" | Out-Null
 

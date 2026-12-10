@@ -23,6 +23,8 @@ def _local_provider() -> LocalLlamaProvider:
         model_name=settings.llm_model_name,
         timeout_s=settings.llm_timeout_s,
         stop=settings.llm_stop,
+        api_key=settings.llm_api_key,
+        discovery_url=settings.llm_discovery_url,
     )
 
 

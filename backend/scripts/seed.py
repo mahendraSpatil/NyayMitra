@@ -215,9 +215,10 @@ def main() -> None:
 
         db.commit()
 
+    shown = "(the SEED_PASSWORD you set)" if os.environ.get("SEED_PASSWORD") else DEV_PASSWORD
     print("\nDone. Test account credentials (dev only):")
     for account in TEST_ACCOUNTS:
-        print(f"  {account['role']:<10} {account['email']}  /  {DEV_PASSWORD}")
+        print(f"  {account['role']:<10} {account['email']}  /  {shown}")
 
 
 if __name__ == "__main__":

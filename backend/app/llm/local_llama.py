@@ -67,6 +67,12 @@ def _trim_runaway_output(text: str, stop_strings: list[str], *, model_name: str)
     return trimmed
 
 
+# A tunnel that has gone away: no such host / refused, or Cloudflare's
+# 530/502 for a quick tunnel that no longer exists.
+_GONE_STATUS = {502, 530}
+_DISCOVERY_MAX_AGE_S = 120
+
+
 class LocalLlamaProvider(LLMProvider):
     name = "local"
 
@@ -76,11 +82,70 @@ class LocalLlamaProvider(LLMProvider):
         model_name: str,
         timeout_s: float,
         stop: list[str] | None = None,
+        api_key: str = "",
+        discovery_url: str = "",
     ):
-        self.base_url = base_url.rstrip("/")
+        self._static_url = base_url.rstrip("/")
         self.model_name = model_name
         self.timeout = httpx.Timeout(timeout_s, connect=5.0)
         self.stop = stop or []
+        # The model can run on another machine (the team laptop) behind a
+        # tunnel whose address changes on every restart. That machine
+        # publishes {"url": "https://..."} at discovery_url
+        # (demo/start_ai_node.ps1); this provider reads it, re-reads it
+        # when the tunnel stops answering, and sends api_key, which
+        # llama-server checks (--api-key), so only this backend can use it.
+        self.api_key = api_key
+        self.discovery_url = discovery_url
+        self._discovered: str | None = None
+        self._discovered_at = 0.0
+
+    @property
+    def base_url(self) -> str:
+        return self._discovered or self._static_url
+
+    def _auth(self) -> dict:
+        return {"headers": {"Authorization": f"Bearer {self.api_key}"}} if self.api_key else {}
+
+    async def _discover(self, force: bool = False) -> bool:
+        """Re-reads the published address. True if it changed."""
+        if not self.discovery_url:
+            return False
+        if not force and self._discovered and time.monotonic() - self._discovered_at < _DISCOVERY_MAX_AGE_S:
+            return False
+        self._discovered_at = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(self.discovery_url, params={"t": int(time.time())})
+            url = str(resp.json().get("url", "")).rstrip("/") if resp.status_code == 200 else ""
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return False
+        # Only ever an https address: a bad file must not point us at plain http.
+        if not url.startswith("https://") or url == self._discovered:
+            return False
+        logger.info("model address is now %s", url)
+        self._discovered = url
+        return True
+
+    async def _post(self, path: str, payload: dict) -> httpx.Response:
+        """POST to the model; if its tunnel has moved, look the address up
+        again and retry once."""
+        await self._discover()
+        for attempt in (1, 2):
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout) as client:
+                    resp = await client.post(f"{self.base_url}{path}", json=payload, **self._auth())
+                if resp.status_code in _GONE_STATUS and attempt == 1 and await self._discover(force=True):
+                    continue
+                resp.raise_for_status()
+                return resp
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                if attempt == 1 and await self._discover(force=True):
+                    continue
+                raise LLMUnavailable(f"Local model at {self.base_url} failed: {exc}") from exc
+            except httpx.HTTPError as exc:
+                raise LLMUnavailable(f"Local model at {self.base_url} failed: {exc}") from exc
+        raise LLMUnavailable(f"Local model at {self.base_url} is not reachable")
 
     async def generate(self, messages, *, max_tokens=400, temperature=0.2) -> LLMResult:
         payload = {
@@ -97,12 +162,7 @@ class LocalLlamaProvider(LLMProvider):
             payload["stop"] = self.stop
 
         start = time.perf_counter()
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(f"{self.base_url}/v1/chat/completions", json=payload)
-                resp.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise LLMUnavailable(f"Local model at {self.base_url} failed: {exc}") from exc
+        resp = await self._post("/v1/chat/completions", payload)
 
         # Whatever answered must actually be llama-server. Something else on
         # the same port (seen: an Adminer container on 8080 returning its
@@ -159,12 +219,7 @@ class LocalLlamaProvider(LLMProvider):
             payload["repeat_last_n"] = 128
 
         start = time.perf_counter()
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(f"{self.base_url}/completion", json=payload)
-                resp.raise_for_status()
-        except httpx.HTTPError as exc:
-            raise LLMUnavailable(f"Local model at {self.base_url} failed: {exc}") from exc
+        resp = await self._post("/completion", payload)
 
         try:
             data = resp.json()
@@ -186,9 +241,12 @@ class LocalLlamaProvider(LLMProvider):
         )
 
     async def health(self) -> bool:
+        await self._discover()
         try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
-                resp = await client.get(f"{self.base_url}/health")
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(f"{self.base_url}/health", **self._auth())
+                if resp.status_code in _GONE_STATUS and await self._discover(force=True):
+                    resp = await client.get(f"{self.base_url}/health", **self._auth())
                 if resp.status_code != 200:
                     return False
                 # llama-server answers {"status": "ok"}; any other app that

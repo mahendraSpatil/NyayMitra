@@ -1,0 +1,50 @@
+# Render Blueprint: the NyayMitra backend on Render's free plan.
+# The AI model is not here: it runs on the team laptop
+# (demo/start_ai_node.ps1) and this backend finds it through
+# LLM_DISCOVERY_URL. See deploy/README.md, "Cloud backend + AI on the laptop".
+#
+# Render asks for every "sync: false" value when the Blueprint is created.
+services:
+  - type: web
+    name: nyaymitra
+    runtime: docker
+    plan: free
+    region: singapore          # closest Render region to India
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    autoDeploy: true
+    branch: main
+    envVars:
+      - key: DATABASE_URL       # Neon connection string (postgresql://...?sslmode=require)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: LLM_API_KEY        # demo\.state\ai_node_key.txt on the laptop
+        sync: false
+      - key: SEED_PASSWORD      # password for the demo accounts (not the one in the repo)
+        sync: false
+      - key: LLM_PROVIDER
+        value: local
+      - key: LLM_DISCOVERY_URL
+        value: https://raw.githubusercontent.com/mahendraSpatil/NyayMitra/ai-node/llm.json
+      - key: LLM_MODEL_NAME
+        value: nyaymitra-v2
+      - key: LLM_PROMPT_FORMAT
+        value: alpaca
+      - key: LLM_TIMEOUT_S
+        value: "150"
+      - key: OCR_LANGUAGES
+        value: eng+hin+mar
+      # Free instances have 512 MB and a fraction of a CPU: a scanned page
+      # takes ~30 s. Cap pages so a long scan can't run out of memory.
+      - key: OCR_MAX_PAGES
+        value: "6"
+      - key: PORT
+        value: "8000"
