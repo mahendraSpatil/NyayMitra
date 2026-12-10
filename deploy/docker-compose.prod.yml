@@ -1,5 +1,5 @@
-# Whole NyayMitra stack on one Linux VM (Azure for Students,
-# Standard_B2as_v2: 2 vCPU / 8 GB). See deploy/README.md.
+# Whole NyayMitra stack on one Linux VM (Oracle Always Free Ampere A1,
+# 2 OCPU / 12 GB, or any 8 GB+ Ubuntu VM). See deploy/README.md.
 #
 #   cd deploy && ./setup.sh          # first time: secrets, model, start
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build

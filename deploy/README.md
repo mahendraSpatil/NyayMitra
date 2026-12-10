@@ -1,74 +1,84 @@
-# Deploying NyayMitra to Azure for Students
+# Deploying NyayMitra (Oracle Cloud Always Free)
 
 One Ubuntu VM runs everything: Postgres, the backend (with OCR), the AI
 model (llama.cpp) and Caddy (automatic HTTPS). Cloudinary stays as it is.
 Phones find the server by themselves once it is published (step 6).
 
-**Cost.** Azure for Students gives $100 a year with no card (sign up with
-your `@vit.edu` email). The VM below costs about $0.05 an hour, plus about
-$6 a month for its disk and IP address even when stopped. Left on 24/7 the
-credit lasts about 2 months. Started only for demos and reviews (a couple
-of hours a day, with the nightly auto-shutdown in step 1 as a safety net),
-it lasts most of the year.
+**Cost: free.** Oracle's Always Free tier includes an Arm VM with 2 cores
+and 12 GB RAM, with no time limit. Sign-up needs a credit card, or a debit
+card that works like one, for identity checks only: Oracle may place a
+temporary hold that the bank releases, not a charge. Stay inside the
+Always Free shapes below and nothing is ever billed.
 
 **Speed.** 2 cloud cores are slower than the laptop: a chat answer takes
 about 1–3 minutes. Everything else (login, cases, uploads, OCR) is quick.
 
-Checked end to end on 8 Dec 2026 (backend image build, migrations, demo
-accounts, health check, chat through the llama.cpp container), except
-Caddy's certificate, which needs the real domain.
+Any other Ubuntu VM with at least 8 GB RAM works too (Azure, Google
+Cloud): create it, open ports 22/80/443, and follow steps 4–6.
 
-## 1. Create the VM (Azure portal, about 10 minutes)
+Checked on 8 and 10 Dec 2026, in Docker: backend image build, migrations,
+demo accounts, health check, chat through the llama.cpp container (which
+also ships for Arm), and the firewall step. The HTTPS certificate needs
+the real VM.
 
-1. Sign up: <https://azure.microsoft.com/free/students> with your college email.
-2. Portal → **Create a resource** → **Virtual machine**:
-   - Resource group: new, `nyaymitra`
-   - Name: `nyaymitra`, Region: **(Asia Pacific) Central India**
-   - Availability options: **No infrastructure redundancy required**
-   - Image: **Ubuntu Server 24.04 LTS - x64 Gen2**
-   - Size: **Standard_B2as_v2** (2 vCPU, 8 GB). If it isn't offered, try
-     another Indian or Southeast Asian region; student subscriptions only
-     allow some.
-   - Authentication: **SSH public key**, username `azureuser`, key pair
-     name `nyaymitra_key` → it downloads `nyaymitra_key.pem` at the end.
-     Keep that file safe.
-   - Inbound ports: **SSH (22), HTTP (80), HTTPS (443)**
-   - Disks: OS disk **Standard SSD**, 32 GB is enough.
-3. **Review + create** → **Create** → **Download private key**.
-4. When it's done: **Go to resource** → under Public IP address click the IP
-   → **Configuration** → DNS name label `nyaymitra` (or any free name) →
-   **Save**. Your domain is now `nyaymitra.centralindia.cloudapp.azure.com`.
-5. VM → **Operations → Auto-shutdown** → On, 23:00, (UTC+05:30) → Save.
-   This stops it every night so the credit lasts.
+## 1. Sign up (about 10 minutes)
 
-## 2. Log in to the VM (PowerShell on the laptop)
+<https://www.oracle.com/cloud/free/> → **Start for free**. Choose home
+region **India West (Mumbai)** or **India South (Hyderabad)**. It can't be
+changed later, and Always Free VMs only run in the home region.
+
+## 2. Create the VM (Oracle console)
+
+Menu → **Compute → Instances → Create instance**:
+
+- Name: `nyaymitra`
+- Image and shape → **Change shape** → **Ampere** → `VM.Standard.A1.Flex`,
+  **2 OCPUs, 12 GB memory** (the Always Free maximum). Image: **Canonical
+  Ubuntu 24.04** (the Arm/aarch64 build is picked automatically).
+- Networking: **Create new virtual cloud network**, public subnet,
+  **Assign a public IPv4 address**: yes.
+- SSH keys: **Generate a key pair for me** → **Save private key**
+  (`ssh-key-….key`). Keep that file safe.
+- Boot volume: the default (about 47 GB) is enough.
+- **Create**. "Out of capacity" means that data centre has no free Arm VMs
+  right now: pick another availability domain, or retry later.
+
+Then open the web ports. Instance → **Subnet** link → **Security** (or
+Security Lists) → Default Security List → **Add Ingress Rules**:
+
+| Source CIDR | Protocol | Destination port |
+|---|---|---|
+| 0.0.0.0/0 | TCP | 80 |
+| 0.0.0.0/0 | TCP | 443 |
+
+(Port 22 is already open. `setup.sh` opens 80/443 in the VM's own firewall too.)
+
+## 3. Log in to the VM (PowerShell on the laptop)
 
 ```powershell
 cd $HOME\Downloads
-icacls nyaymitra_key.pem /inheritance:r /grant:r "$($env:USERNAME):R"
-ssh -i nyaymitra_key.pem azureuser@nyaymitra.centralindia.cloudapp.azure.com
+icacls .\ssh-key-*.key /inheritance:r /grant:r "$($env:USERNAME):R"
+ssh -i (Get-Item .\ssh-key-*.key).Name ubuntu@<public IP from the instance page>
 ```
 
 Type `yes` the first time. Everything below runs on the VM.
 
-## 3. Get the code
+## 4. Get the code and the model
 
 ```bash
 git clone https://github.com/mahendraSpatil/NyayMitra.git
 cd NyayMitra/deploy
 ```
 
-## 4. Get the AI model onto the VM (4.4 GB)
-
-Pick one:
+The model (4.4 GB), pick one:
 
 - **Faster: straight from Google Drive.** Ask Vedant to set
   `nyaymitra-v2.gguf` in his Drive to "Anyone with the link". `setup.sh`
   asks for the link and downloads it at datacenter speed. He can turn
   sharing off again afterwards.
-- **From the laptop** (a new PowerShell window; slow on home upload):
+- **From the laptop** (a second PowerShell window; slow on home upload):
   ```powershell
-  scp -i $HOME\Downloads\nyaymitra_key.pem D:\models\nyaymitra-v2.gguf azureuser@nyaymitra.centralindia.cloudapp.azure.com:~/NyayMitra/deploy/models/
+  scp -i $HOME\Downloads\ssh-key-....key D:\models\nyaymitra-v2.gguf ubuntu@<IP>:~/NyayMitra/deploy/models/
   ```
   Run `mkdir -p ~/NyayMitra/deploy/models` on the VM first.
 
@@ -80,23 +90,22 @@ Either way, `setup.sh` checks the file's SHA-256 against Vedant's manifest.
 bash setup.sh
 ```
 
-It asks for the domain and the three Cloudinary values (copy them from
-`D:\EDI_5\backend\.env`), generates the other secrets, installs Docker,
+- **Domain:** press Enter to use the free `<ip>.sslip.io` address.
+- **Cloudinary:** paste the three values from `D:\EDI_5\backend\.env`.
+
+It generates the other secrets, installs Docker, opens the firewall,
 starts everything, and creates the three demo accounts with a new random
-password. The first run takes about 10 minutes. Then:
+password. The first run takes about 15 minutes. Then:
 
 ```bash
-curl https://nyaymitra.centralindia.cloudapp.azure.com/health
-cat demo-accounts.txt          # the demo logins
+curl https://<domain>/health    # "llm":true once the model has loaded (~2 min)
+cat demo-accounts.txt           # the demo logins
 ```
-
-`"llm":true` in the health answer means the model has loaded (it takes a
-minute or two after start).
 
 ## 6. Point the phones at it (laptop)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\EDI_5\demo\use_cloud_server.ps1 -Url https://nyaymitra.centralindia.cloudapp.azure.com
+powershell -ExecutionPolicy Bypass -File D:\EDI_5\demo\use_cloud_server.ps1 -Url https://<domain>
 ```
 
 Installed apps pick the new address up by themselves within a minute.
@@ -105,29 +114,29 @@ is up (add `-Publish` to move them back to the laptop).
 
 For a fresh APK with the address built in: GitHub → Settings → Secrets
 and variables → Actions → **Variables** → `API_BASE_URL` =
-`https://nyaymitra.centralindia.cloudapp.azure.com`, then Actions →
-Android APK → Run workflow.
+`https://<domain>`, then Actions → Android APK → Run workflow.
 
 ## Day to day
 
-| Task | How |
+| Task | How (in `~/NyayMitra/deploy`) |
 |---|---|
-| Start for a demo | Portal → VM → **Start**; wait ~3 minutes (containers start by themselves) |
-| Stop to save credit | Portal → VM → **Stop** (data stays); auto-shutdown also does it nightly |
 | Update after a push | `cd ~/NyayMitra && git pull && cd deploy && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build` |
 | Backend logs | `docker compose -f docker-compose.prod.yml logs -f backend` |
 | Model logs | `docker compose -f docker-compose.prod.yml logs -f llama` |
-| Check credit left | Portal → search **Education** → Overview |
+| Restart everything | `docker compose -f docker-compose.prod.yml --env-file .env.prod restart` |
+
+It can stay on all the time: Always Free doesn't run out.
 
 ## Notes
 
+- **Idle VMs.** Oracle may reclaim Always Free VMs that stay almost
+  unused (CPU, network and memory all low) for a week. The loaded model
+  keeps memory use high, and a demo now and then keeps it active.
 - **Demo accounts.** `setup.sh` gives them a random password: the repo is
   public, so the laptop's `NyayMitra@Dev1` would let anyone in.
 - **Open findings.** The study guide's findings (IDOR in confirm-upload, no
   login rate limit, NUL crash) apply here too. Fine for a demo with test
   data; fix them before real families use it.
-- **Data location.** Central India keeps the database and the model in
-  India. Uploaded files stay wherever your Cloudinary account stores them.
-- **Size.** If chat is too slow, `Standard_B4as_v2` (4 vCPU, 16 GB) is
-  about twice as fast and twice the price; set `LLAMA_THREADS=4` in
-  `.env.prod`. Student subscriptions allow at most 4 cores in total.
+- **Data location.** A Mumbai or Hyderabad home region keeps the database
+  and the model in India. Uploaded files stay wherever your Cloudinary
+  account stores them.

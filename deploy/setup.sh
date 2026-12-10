@@ -58,6 +58,23 @@ if [ "$(swapon --show --noheadings | wc -l)" -eq 0 ]; then
   fi
 fi
 
+# --- 2b. Open ports 80/443 in the VM's own firewall ------------------------------
+# Oracle Cloud's Ubuntu images ship iptables rules that reject everything
+# except SSH, on top of the cloud's own security list. Insert the two
+# rules before that REJECT and keep them across reboots.
+if sudo iptables -S INPUT 2>/dev/null | grep -q -- "-j REJECT"; then
+  for port in 80 443; do
+    if ! sudo iptables -C INPUT -p tcp --dport "$port" -m state --state NEW -j ACCEPT 2>/dev/null; then
+      say "Opening port $port in the VM firewall"
+      reject_line="$(sudo iptables -L INPUT --line-numbers -n | awk '/REJECT/ {print $1; exit}')"
+      sudo iptables -I INPUT "${reject_line:-1}" -p tcp --dport "$port" -m state --state NEW -j ACCEPT
+    fi
+  done
+  if command -v netfilter-persistent >/dev/null; then
+    sudo netfilter-persistent save >/dev/null
+  fi
+fi
+
 # --- 3. .env.prod --------------------------------------------------------------
 if [ ! -f .env.prod ]; then
   cat > .env.prod <<'ENV'
@@ -76,8 +93,12 @@ ENV
 fi
 chmod 600 .env.prod
 if [ -z "$(envget DOMAIN)" ]; then
-  read -rp "Domain (e.g. nyaymitra.centralindia.cloudapp.azure.com): " v
-  envset DOMAIN "$v"
+  # No domain of your own? <ip>.sslip.io always resolves to that IP, and
+  # Caddy can get a real HTTPS certificate for it.
+  ip="$(curl -fsS --max-time 10 https://api.ipify.org || true)"
+  suggested="${ip:+${ip//./-}.sslip.io}"
+  read -rp "Domain [${suggested:-none found, type one}]: " v
+  envset DOMAIN "${v:-$suggested}"
 fi
 for key in CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
   if [ -z "$(envget "$key")" ]; then
