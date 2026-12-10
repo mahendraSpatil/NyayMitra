@@ -12,7 +12,7 @@ Two ways, same app:
 ## A. Cloud backend + AI on the laptop
 
 ```
-phone ──https──▶ Render (backend, OCR) ──▶ Neon (Postgres)
+phone ──https──▶ Render (backend, OCR) ──▶ Render Postgres
                       │
                       └──https + key──▶ Cloudflare tunnel ──▶ laptop: llama-server (Vedant's model)
 ```
@@ -20,7 +20,9 @@ phone ──https──▶ Render (backend, OCR) ──▶ Neon (Postgres)
 - **Render** (free web service, 512 MB): runs `backend/Dockerfile` from
   `render.yaml`. It sleeps after 15 idle minutes and takes about a minute
   to wake; the AI node pings it every 10 minutes while the laptop is on.
-- **Neon** (free Postgres, 0.5 GB): the database.
+- **Render Postgres** (free, 1 GB): the database, created by the same
+  Blueprint. It expires 30 days after creation; before then, move to a
+  longer-lived free Postgres (Neon or Supabase) by changing `DATABASE_URL`.
 - **The laptop** runs `demo/start_ai_node.ps1`: the model, locked with a
   secret key, behind a Cloudflare quick tunnel. Its address changes on
   every restart, so the script publishes it to branch `ai-node`
@@ -39,14 +41,11 @@ moved tunnel (`tests/test_remote_model.py`).
 
 1. **Laptop:** run `demo\start_ai_node.ps1` once. It creates the key in
    `demo\.state\ai_node_key.txt` and publishes the model's address.
-2. **Neon:** sign up at <https://neon.tech> (GitHub login), create a
-   project in **Asia Pacific (Singapore)**, copy the connection string.
-3. **Render:** sign up at <https://render.com> (GitHub login) → **New →
-   Blueprint** → this repo. Fill in when asked:
-   `DATABASE_URL` (Neon string), the three `CLOUDINARY_*` values (from
+2. **Render:** sign up at <https://render.com> (GitHub login) → **New →
+   Blueprint** → this repo. Fill in when asked: the three `CLOUDINARY_*` values (from
    `backend\.env`), `LLM_API_KEY` (the key file's contents) and
    `SEED_PASSWORD` (any password for the demo accounts).
-4. **Phones:** `demo\use_cloud_server.ps1 -Url https://nyaymitra.onrender.com`
+3. **Phones:** `demo\use_cloud_server.ps1 -Url https://nyaymitra.onrender.com`
    (Render shows the exact address).
 
 ### Day to day
