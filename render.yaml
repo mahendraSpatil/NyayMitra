@@ -68,5 +68,9 @@ services:
       # takes ~30 s. Cap pages so a long scan can't run out of memory.
       - key: OCR_MAX_PAGES
         value: "6"
+      # Per page. The default 60 s was hit on Render's 0.1 CPU and the scan
+      # was then labelled "unclear"; a slow read is not an unreadable one.
+      - key: OCR_PAGE_TIMEOUT_S
+        value: "180"
       - key: PORT
         value: "8000"

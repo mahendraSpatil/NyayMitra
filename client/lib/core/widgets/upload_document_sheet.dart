@@ -56,7 +56,7 @@ Future<UploadSheetResult?> openUploadDocumentSheet(
     'ocr_extracted' => tr('Uploaded. This is a scan, so the text was read by OCR and may contain mistakes — check important numbers and dates against the original.'),
     'ocr_low_confidence' => tr("Uploaded, but this scan is too unclear to read reliably, so the AI won't use it. Try a flatter, brighter, higher-resolution scan."),
     'no_text_layer' => tr("Uploaded, but no readable text was found — this looks like a scan, and scan reading isn't available on this server."),
-    _ => tr("Uploaded, but the file couldn't be read as a PDF."),
+    _ => tr("Uploaded, but the file couldn't be read as a PDF or photo."),
   };
   final review = result.fieldsNeedingReview > 0
       ? ' ${tr('{count} date(s)/section(s) need checking against the original before the AI will use them — tap "facts to check" on the document.', {'count': result.fieldsNeedingReview})}'
@@ -89,7 +89,8 @@ class _UploadDocumentSheetState extends State<UploadDocumentSheet> {
   Future<void> _pickFile() async {
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['pdf'],
+      // A photo (JPG/PNG) is read by OCR like a one-page scan.
+      allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
     );
     if (result.isEmpty) return;
     setState(() {
@@ -175,7 +176,7 @@ class _UploadDocumentSheetState extends State<UploadDocumentSheet> {
           OutlinedButton.icon(
             onPressed: _isUploading ? null : _pickFile,
             icon: const Icon(Icons.attach_file),
-            label: Text(_pickedFile == null ? tr('Choose PDF') : _pickedFile!.name),
+            label: Text(_pickedFile == null ? tr('Choose PDF or photo') : _pickedFile!.name),
           ),
           const SizedBox(height: 20),
           FilledButton(

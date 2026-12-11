@@ -281,14 +281,14 @@ const translationsHi = <String, String>{
       'अपलोड हो गया, लेकिन यह स्कैन भरोसे से पढ़ने के लिए बहुत अस्पष्ट है, इसलिए एआई इसका उपयोग नहीं करेगा। कागज़ को सीधा रखकर, ज़्यादा रोशनी में, अच्छी क्वालिटी में फिर से स्कैन करें।',
   'Uploaded, but no readable text was found — this looks like a scan, and scan reading isn\'t available on this server.':
       'अपलोड हो गया, लेकिन पढ़ने लायक पाठ नहीं मिला — यह स्कैन लगता है, और इस सर्वर पर स्कैन पढ़ने की सुविधा नहीं है।',
-  'Uploaded, but the file couldn\'t be read as a PDF.':
-      'अपलोड हो गया, लेकिन फ़ाइल पीडीएफ़ के रूप में पढ़ी नहीं जा सकी।',
+  'Uploaded, but the file couldn\'t be read as a PDF or photo.':
+      'अपलोड हो गया, लेकिन फ़ाइल पीडीएफ़ या फ़ोटो के रूप में पढ़ी नहीं जा सकी।',
   '{count} date(s)/section(s) need checking against the original before the AI will use them — tap "facts to check" on the document.':
       '{count} तारीख/धारा को एआई के उपयोग से पहले मूल कागज़ से जाँचना ज़रूरी है — दस्तावेज़ पर "जाँचने वाले तथ्य" पर टैप करें।',
   'Document type':
       'दस्तावेज़ का प्रकार',
-  'Choose PDF':
-      'पीडीएफ़ चुनें',
+  'Choose PDF or photo':
+      'पीडीएफ़ या फ़ोटो चुनें',
   'Upload':
       'अपलोड करें',
   'Verified against {sections}':

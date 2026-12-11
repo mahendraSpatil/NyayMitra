@@ -2,9 +2,13 @@
 # Built and run by deploy/docker-compose.prod.yml; see deploy/README.md.
 FROM python:3.12-slim
 
+# OMP_THREAD_LIMIT=1: on a small cloud CPU share (Render free = 0.1 CPU)
+# Tesseract's worker threads mostly wait on each other. Measured on a
+# one-page scan at 10% of a CPU: 46.6 s with threads, 13.1 s with one.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    OMP_THREAD_LIMIT=1
 
 # Native OCR tools. pytesseract/pdf2image are only wrappers around these.
 RUN apt-get update \

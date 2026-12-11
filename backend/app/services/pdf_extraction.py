@@ -1,5 +1,5 @@
-"""Turns an uploaded PDF into text, and records HOW that text was
-obtained.
+"""Turns an uploaded PDF or photo (JPG/PNG) into text, and records HOW
+that text was obtained. A photo is read like a one-page scanned PDF.
 
 Two sources, never blurred together:
 - text_layer: the PDF's own embedded text (pypdf). Exact.
@@ -26,6 +26,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from io import BytesIO
 
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pypdf import PdfReader
 
 from ..config import settings
@@ -85,8 +86,37 @@ class ExtractionResult:
     words: tuple[OCRWord, ...] = field(default=(), repr=False)
 
 
+# A4's long side in inches: a photo is placed on a page this tall, so OCR
+# renders it at the same size as a scanned A4 page (OCR_DPI).
+_A4_LONG_SIDE_IN = 11.69
+_IMAGE_SIGNATURES = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
+
+
+def is_image(data: bytes) -> bool:
+    return data.startswith(_IMAGE_SIGNATURES)
+
+
+def image_to_pdf(data: bytes) -> bytes:
+    """One-page PDF holding the photo, upright (phone EXIF rotation
+    applied), sized like an A4 scan. Raises ValueError if it isn't an image."""
+    try:
+        with Image.open(BytesIO(data)) as img:
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            dpi = max(img.size) / _A4_LONG_SIDE_IN
+            out = BytesIO()
+            img.save(out, format="PDF", resolution=dpi)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ValueError(f"not a readable image: {exc}") from exc
+
+
 def extract_document(data: bytes) -> ExtractionResult:
     """Blocking (OCR is CPU-heavy) — call via run_in_threadpool."""
+    if is_image(data):
+        try:
+            data = image_to_pdf(data)
+        except ValueError:
+            return ExtractionResult(None, STATUS_FAILED, SOURCE_NONE)
     try:
         reader = PdfReader(BytesIO(data))
         pages_text = [page.extract_text() or "" for page in reader.pages]

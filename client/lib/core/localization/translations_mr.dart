@@ -281,14 +281,14 @@ const translationsMr = <String, String>{
       'अपलोड झाले, पण हे स्कॅन विश्वासाने वाचण्याइतके स्पष्ट नाही, त्यामुळे एआय ते वापरणार नाही. कागद सरळ ठेवून, जास्त प्रकाशात, चांगल्या दर्जात पुन्हा स्कॅन करा.',
   'Uploaded, but no readable text was found — this looks like a scan, and scan reading isn\'t available on this server.':
       'अपलोड झाले, पण वाचण्याजोगा मजकूर सापडला नाही — हे स्कॅन दिसते, आणि या सर्व्हरवर स्कॅन वाचण्याची सोय नाही.',
-  'Uploaded, but the file couldn\'t be read as a PDF.':
-      'अपलोड झाले, पण फाइल पीडीएफ म्हणून वाचता आली नाही.',
+  'Uploaded, but the file couldn\'t be read as a PDF or photo.':
+      'अपलोड झाले, पण फाइल पीडीएफ किंवा फोटो म्हणून वाचता आली नाही.',
   '{count} date(s)/section(s) need checking against the original before the AI will use them — tap "facts to check" on the document.':
       'एआय वापरण्यापूर्वी {count} तारीख/कलम मूळ कागदाशी तपासणे आवश्यक आहे — कागदपत्रावरील "तपासायची माहिती" वर टॅप करा.',
   'Document type':
       'कागदपत्राचा प्रकार',
-  'Choose PDF':
-      'पीडीएफ निवडा',
+  'Choose PDF or photo':
+      'पीडीएफ किंवा फोटो निवडा',
   'Upload':
       'अपलोड करा',
   'Verified against {sections}':
