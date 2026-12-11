@@ -146,7 +146,8 @@ _SECTION_NUM = r"\d{1,3}[A-Za-z]?(?:\s*\(\s*\d+\s*\))?"
 _ACTS = [
     (r"BNSS|B\.\s?N\.\s?S\.\s?S\.?|Bharatiya\s+Nagarik\s+Suraksha\s+Sanhita", "BNSS"),
     (r"BNS|B\.\s?N\.\s?S\.?|Bharatiya\s+Nyaya\s+Sanhita", "BNS"),
-    (r"Cr\.?\s?P\.?\s?C\.?|Code\s+of\s+Criminal\s+Procedure", "CrPC"),
+    # "CrPC", "Cr.P.C." and "C.R.P.C." (seen on a Thane bail order).
+    (r"C\.?\s?r\.?\s?P\.?\s?C\.?|Code\s+of\s+Criminal\s+Procedure", "CrPC"),
     (r"IPC|I\.\s?P\.\s?C\.?|Indian\s+Penal\s+Code|भा\.?\s?दं\.?\s?वि\.?|भादंवि|भारतीय\s+दंड\s+संहिता", "IPC"),
 ]
 _ACT_ALT = "|".join(f"(?:{p})" for p, _ in _ACTS)

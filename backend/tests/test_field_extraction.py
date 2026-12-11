@@ -61,6 +61,13 @@ def test_fir_number_is_never_misread_as_a_date():
     assert _summary(fields) == [("fir_number", None, "12/2026")]
 
 
+def test_crpc_written_with_dots_between_every_letter():
+    fields = _typed("Application for relaxation of terms of bail Under Section 440 of the C.R.P.C.")
+    assert [f.value for f in fields if f.kind == "section"] == ["440 CrPC"]
+    sections = [f for f in fields if f.kind == "section"]
+    assert not any(i["code"] == "act_not_stated" for i in sections[0].issues)
+
+
 def test_sections_in_a_list_share_the_act():
     fields = _typed("registered under Sections 379, 411 and 34 of the Indian Penal Code")
     assert [f.value for f in fields if f.kind == "section"] == ["379 IPC", "411 IPC", "34 IPC"]

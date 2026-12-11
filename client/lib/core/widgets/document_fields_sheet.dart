@@ -491,10 +491,16 @@ class _FieldCard extends StatelessWidget {
                 Wrap(
                   alignment: WrapAlignment.end,
                   spacing: 8,
+                  // On a narrow phone the three buttons wrap to two lines
+                  // instead of squeezing a label against its border.
+                  runSpacing: 8,
                   children: [
                     TextButton(onPressed: onReject, child: Text(tr("Can't tell"))),
                     OutlinedButton(onPressed: onCorrect, child: Text(tr('Correct it'))),
                     FilledButton(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      ),
                       // Nothing readable to confirm — it has to be corrected.
                       onPressed: field.value == null ? null : onConfirm,
                       child: Text(tr('Matches original')),
