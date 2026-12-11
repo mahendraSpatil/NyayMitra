@@ -44,6 +44,8 @@ const serverTexts = <String>[
   'Suggested by the AI — check it against the original.',
   // Error messages people can see.
   'Invalid email or password',
+  'Enter a valid email address.',
+  'Enter your full name (not an email address).',
   'Could not register with that email.',
   'That password is too common. Choose a different one.',
   'Too many registration attempts. Try again later.',

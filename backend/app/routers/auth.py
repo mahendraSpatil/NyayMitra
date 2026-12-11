@@ -1,4 +1,6 @@
 import logging
+import re
+import unicodedata
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -60,6 +62,26 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
     return _issue_tokens(db, user)
 
 
+# The email as stored (already trimmed and lower-cased by RegisterRequest):
+# one @, something before it, a dotted domain after it.
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$")
+
+
+def _check_email_and_name(email: str, display_name: str) -> None:
+    """Catches the two fields swapped or filled with junk: an email field
+    holding a name, a name field holding an email, control characters."""
+    if len(email) > 254 or not _EMAIL.match(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    name = display_name.strip()
+    if (
+        not 2 <= len(name) <= 80
+        or "@" in name
+        or not any(ch.isalpha() for ch in name)
+        or any(unicodedata.category(ch) == "Cc" for ch in name)
+    ):
+        raise HTTPException(status_code=400, detail="Enter your full name (not an email address).")
+
+
 @router.post("/auth/register", response_model=RegisterResponse, status_code=201)
 def register(
     payload: RegisterRequest, request: Request, db: Session = Depends(get_db)
@@ -81,6 +103,7 @@ def register(
             status_code=429, detail="Too many registration attempts. Try again later."
         )
 
+    _check_email_and_name(payload.email, payload.displayName)
     validate_password(payload.password)
 
     # Same generic message on every rejection path below, whether the
@@ -97,7 +120,7 @@ def register(
         email=payload.email,
         password_hash=hash_password(payload.password),
         role=payload.role,
-        display_name=payload.displayName,
+        display_name=payload.displayName.strip(),
     )
     db.add(user)
     try:

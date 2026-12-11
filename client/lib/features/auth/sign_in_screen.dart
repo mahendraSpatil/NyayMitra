@@ -7,6 +7,7 @@ import '../../core/widgets/server_settings_dialog.dart';
 import 'register_screen.dart';
 import '../../core/localization/app_language.dart';
 import '../../core/widgets/language_button.dart';
+import 'auth_validators.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -113,10 +114,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(labelText: tr('Email')),
-                    validator: (value) =>
-                        (value == null || value.trim().isEmpty)
-                        ? tr('Enter your email')
-                        : null,
+                    validator: validateEmail,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(

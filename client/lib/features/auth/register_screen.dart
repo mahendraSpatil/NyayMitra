@@ -4,6 +4,7 @@ import '../../core/models/user_profile.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/localization/app_language.dart';
 import '../../core/widgets/language_button.dart';
+import 'auth_validators.dart';
 
 /// Self-service account creation. Deliberately does not sign the caller
 /// in on success (see AuthService.register) — shows a confirmation and
@@ -89,20 +90,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   TextFormField(
                     controller: _nameController,
                     decoration: InputDecoration(labelText: tr('Full name')),
-                    validator: (value) =>
-                        (value == null || value.trim().isEmpty)
-                        ? tr('Enter your name')
-                        : null,
+                    validator: validateFullName,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(labelText: tr('Email')),
-                    validator: (value) =>
-                        (value == null || value.trim().isEmpty)
-                        ? tr('Enter your email')
-                        : null,
+                    validator: validateEmail,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(

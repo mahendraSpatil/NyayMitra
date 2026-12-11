@@ -557,6 +557,10 @@ const translationsMr = <String, String>{
       'एआयने स्कॅनमध्ये शोधले; ते किती स्पष्ट वाचले गेले हे माहीत नाही.',
   'Suggested by the AI — check it against the original.':
       'एआयची सूचना — ती मूळ कागदाशी तपासा.',
+  'Enter a valid email address.':
+      'कृपया योग्य ईमेल पत्ता लिहा.',
+  'Enter your full name (not an email address).':
+      'तुमचे पूर्ण नाव लिहा (ईमेल पत्ता नाही).',
   'Invalid email or password':
       'ईमेल किंवा पासवर्ड चुकीचा आहे',
   'Could not register with that email.':
