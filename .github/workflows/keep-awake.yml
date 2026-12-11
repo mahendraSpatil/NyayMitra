@@ -1,0 +1,27 @@
+# Render's free plan puts the server to sleep after 15 minutes without a
+# request, and the first request after that waits about a minute. Ping it
+# every 10 minutes during the day until the final review (16 Dec 2026).
+# GitHub may run scheduled jobs a few minutes late, so a sleep can still
+# slip through occasionally.
+name: Keep server awake
+
+on:
+  schedule:
+    - cron: "*/10 1-18 * * *"   # 06:30 to 00:30 IST
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the server
+        run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20261216 ]; then
+            echo "After the review: not pinging."
+            exit 0
+          fi
+          curl -sS -m 90 -o /dev/null -w "HTTP %{http_code} in %{time_total}s\n" \
+            https://nyaymitra-h7cu.onrender.com/health || true

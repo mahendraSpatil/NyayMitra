@@ -162,67 +162,81 @@ class _DocumentTileState extends State<DocumentTile> {
   @override
   Widget build(BuildContext context) {
     final document = widget.document;
+    final needsAttention =
+        document.fieldsNeedingReview > 0 || document.missingFacts.isNotEmpty;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: _opening ? null : _open,
-        leading: _opening
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.description_outlined, color: AppColors.inkMuted),
-        title: Text(document.docType.label, style: AppTextStyles.cardTitle),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              document.uploadedAt == null
-                  ? tr('Upload pending')
-                  : _dateFormat.format(document.uploadedAt!),
-              style: AppTextStyles.cardSubtitle,
-            ),
-            if (document.fields.isNotEmpty || document.missingFacts.isNotEmpty)
-              InkWell(
-                onTap: () => openDocumentFieldsSheet(
-                  context,
-                  caseId: widget.caseId,
-                  document: document,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    _factsSummary(document),
-                    style: AppTextStyles.cardSubtitle.copyWith(
-                      color: document.fieldsNeedingReview > 0 ||
-                              document.missingFacts.isNotEmpty
-                          ? AppColors.warning
-                          : AppColors.info,
-                      fontWeight: FontWeight.w600,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, widget.canDelete ? 4 : 16, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: _opening
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.description_outlined, color: AppColors.inkMuted),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(document.docType.label, style: AppTextStyles.cardTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      document.uploadedAt == null
+                          ? tr('Upload pending')
+                          : _dateFormat.format(document.uploadedAt!),
+                      style: AppTextStyles.cardSubtitle,
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    StatusBadge(label: _extractionLabel, tone: _extractionTone),
+                    if (document.fields.isNotEmpty || document.missingFacts.isNotEmpty)
+                      InkWell(
+                        onTap: () => openDocumentFieldsSheet(
+                          context,
+                          caseId: widget.caseId,
+                          document: document,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            _factsSummary(document),
+                            style: AppTextStyles.cardSubtitle.copyWith(
+                              color: needsAttention ? AppColors.warning : AppColors.info,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            if (widget.canDelete)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: AppColors.danger,
-                  ),
+              if (widget.canDelete)
+                IconButton(
+                  tooltip: tr('Delete'),
                   onPressed: _deleting ? null : _confirmAndDelete,
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  label: Text(tr('Delete')),
+                  color: AppColors.danger,
+                  icon: _deleting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.delete_outline),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
-        trailing: StatusBadge(label: _extractionLabel, tone: _extractionTone),
       ),
     );
   }

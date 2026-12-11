@@ -27,13 +27,20 @@ Future<void> showChatSheet(BuildContext context, {String? caseId}) {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (context) => DraggableScrollableSheet(
-      initialChildSize: 0.85,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, scrollController) =>
-          _ChatSheetBody(scrollController: scrollController, caseId: caseId),
+    // Lift the whole sheet above the keyboard, so the message being
+    // typed (and the latest answer) stays visible.
+    builder: (context) => AnimatedPadding(
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.85,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        expand: false,
+        builder: (context, scrollController) =>
+            _ChatSheetBody(scrollController: scrollController, caseId: caseId),
+      ),
     ),
   );
 }

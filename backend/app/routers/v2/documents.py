@@ -1,11 +1,14 @@
+import asyncio
+import os
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import cloudinary
 import cloudinary.utils
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -32,6 +35,28 @@ from ...services.v2.document_fields import (
     fields_by_document,
 )
 from .document_fields import to_item as field_to_item
+
+def _lower_priority() -> None:
+    """Runs once in the OCR thread: drop it (and the tesseract/pdftoppm
+    processes it starts, which inherit it) to the lowest CPU priority.
+
+    On a small server (Render free: a tenth of a CPU) OCR otherwise takes
+    all of it, and every other request waits behind the scan. Linux
+    applies setpriority with a thread id to that one thread only.
+    """
+    try:
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
+    except (AttributeError, OSError):  # Windows, or not permitted
+        pass
+
+
+# One OCR job at a time: two scans read at once on a tenth of a CPU just
+# slow each other down. Kept apart from the request thread pool so the
+# lowered priority never touches normal requests.
+_OCR_POOL = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="ocr", initializer=_lower_priority
+)
+
 
 router = APIRouter()
 
@@ -100,9 +125,11 @@ async def confirm_upload(
             ) from exc
 
     # Blocking and potentially slow for scans (OCR rasterises and reads
-    # every page) — off the event loop so one upload can't freeze every
-    # other request, including WebSocket traffic.
-    extraction = await run_in_threadpool(extract_document, response.content)
+    # every page) — off the event loop, in the low-priority OCR thread, so
+    # one upload can't freeze every other request, including WebSockets.
+    extraction = await asyncio.get_running_loop().run_in_executor(
+        _OCR_POOL, extract_document, response.content
+    )
 
     document = Document(
         id=uuid.UUID(payload.docId),

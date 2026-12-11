@@ -79,3 +79,21 @@ def test_photo_of_typed_page_is_read_by_ocr():
     result = extract_document(out.getvalue())
     assert result.status == STATUS_OCR_EXTRACTED
     assert "1367" in result.text and "379" in result.text
+
+
+def test_ocr_runs_at_low_priority_so_requests_are_not_starved():
+    """Tesseract inherits the OCR thread's priority: on a tenth of a CPU a
+    scan must not hold up every other request."""
+    import subprocess
+    import sys
+
+    import pytest
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("thread priority is Linux-only")
+    from app.routers.v2 import documents
+
+    niceness = documents._OCR_POOL.submit(
+        lambda: subprocess.run(["nice"], capture_output=True, text=True).stdout.strip()
+    ).result(timeout=30)
+    assert niceness == "19"

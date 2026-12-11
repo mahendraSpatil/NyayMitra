@@ -57,6 +57,8 @@ class WsChannel {
   WebSocketChannel? _socket;
   StreamSubscription<dynamic>? _subscription;
   bool _closed = false;
+
+  bool get isClosed => _closed;
   int _attempt = 0;
 
   Future<void> connect() async {

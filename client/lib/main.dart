@@ -69,6 +69,18 @@ class _NyayMitraAppState extends State<NyayMitraApp> {
       locale: Locale(AppLanguage.instance.value),
       supportedLocales: [for (final code in supportedLanguages) Locale(code)],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      // Android 15+ draws the app behind the system navigation bar, so
+      // lists ended under the phone's buttons. Keep every screen (and
+      // its bottom sheets) above that bar.
+      builder: (context, child) => ColoredBox(
+        color: AppColors.background,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
       home: const RootRouter(),
     );
   }

@@ -40,7 +40,7 @@ class CaseDataService {
 
   Stream<List<Case>> _myCases() {
     return _listStream<Case>(
-      channel: WsChannel('/ws/me'),
+      wsPath: '/ws/me',
       matchTypes: const {'cases_changed'},
       path: '/cases',
       fromApi: Case.fromApi,
@@ -52,7 +52,7 @@ class CaseDataService {
   Stream<List<Task>> ngoTaskList(String ngoUid, {bool? completed}) {
     final query = completed == null ? '' : '?completed=$completed';
     return _listStream<Task>(
-      channel: WsChannel('/ws/me'),
+      wsPath: '/ws/me',
       matchTypes: const {'tasks_changed'},
       path: '/tasks$query',
       fromApi: Task.fromApi,
@@ -64,7 +64,7 @@ class CaseDataService {
   /// since it also recomputes the case's nextHearingDate).
   Stream<List<Hearing>> caseHearings(String caseId) {
     return _listStream<Hearing>(
-      channel: WsChannel('/ws/cases/$caseId'),
+      wsPath: '/ws/cases/$caseId',
       matchTypes: const {'hearings_changed'},
       path: '/cases/$caseId/hearings',
       fromApi: Hearing.fromApi,
@@ -77,7 +77,7 @@ class CaseDataService {
   /// collapses to the same "can't show this" null as a 404 would).
   Stream<Case?> caseById(String caseId) {
     return _singleStream<Case>(
-      channel: WsChannel('/ws/cases/$caseId'),
+      wsPath: '/ws/cases/$caseId',
       matchTypes: const {
         'hearings_changed',
         'documents_changed',
@@ -94,7 +94,7 @@ class CaseDataService {
   /// goes through CaseService, same split as hearings.
   Stream<List<CaseEvent>> caseEvents(String caseId) {
     return _listStream<CaseEvent>(
-      channel: WsChannel('/ws/cases/$caseId'),
+      wsPath: '/ws/cases/$caseId',
       matchTypes: const {'case_events_changed'},
       path: '/cases/$caseId/events',
       fromApi: CaseEvent.fromApi,
@@ -105,7 +105,7 @@ class CaseDataService {
   /// document list.
   Stream<List<CaseDocument>> caseDocuments(String caseId) {
     return _listStream<CaseDocument>(
-      channel: WsChannel('/ws/cases/$caseId'),
+      wsPath: '/ws/cases/$caseId',
       matchTypes: const {'documents_changed'},
       path: '/cases/$caseId/documents',
       fromApi: CaseDocument.fromApi,
@@ -127,13 +127,13 @@ class CaseDataService {
   }
 
   Stream<List<T>> _listStream<T>({
-    required WsChannel channel,
+    required String wsPath,
     required Set<String> matchTypes,
     required String path,
     required T Function(Map<String, dynamic>) fromApi,
   }) {
     return _buildStream<List<T>>(
-      channel: channel,
+      wsPath: wsPath,
       matchTypes: matchTypes,
       fetch: () async {
         final response = await _apiClient.get(path);
@@ -149,13 +149,13 @@ class CaseDataService {
   }
 
   Stream<T?> _singleStream<T>({
-    required WsChannel channel,
+    required String wsPath,
     required Set<String> matchTypes,
     required String path,
     required T Function(Map<String, dynamic>) fromApi,
   }) {
     return _buildStream<T?>(
-      channel: channel,
+      wsPath: wsPath,
       matchTypes: matchTypes,
       fetch: () async {
         final response = await _apiClient.get(path);
@@ -172,43 +172,81 @@ class CaseDataService {
     );
   }
 
+  /// One WebSocket per channel path, shared by every stream on it — a
+  /// case screen shows the case, its hearings, events and documents, and
+  /// used to open four sockets to the same /ws/cases/{id}.
+  static final _sharedChannels = <String, _SharedChannel>{};
+
+  static WsChannel _acquireChannel(String path) {
+    var shared = _sharedChannels[path];
+    if (shared == null || shared.channel.isClosed) {
+      shared = _SharedChannel(WsChannel(path));
+      _sharedChannels[path] = shared;
+      shared.users = 1;
+      shared.channel.connect();
+    } else {
+      shared.users++;
+    }
+    return shared.channel;
+  }
+
+  static void _releaseChannel(String path, WsChannel channel) {
+    final shared = _sharedChannels[path];
+    if (shared == null || !identical(shared.channel, channel)) return;
+    shared.users--;
+    if (shared.users <= 0) {
+      _sharedChannels.remove(path);
+      channel.close();
+    }
+  }
+
   /// The shared plumbing every *Stream method above delegates to: fetch
-  /// once immediately (via onListen, not eagerly at call time — nobody
-  /// pays for a socket connection or an HTTP round trip for a stream
-  /// nobody's listening to yet), refetch on every WebSocket (re)connect
-  /// and on every matching invalidation, and close the socket once the
-  /// last listener unsubscribes (StreamBuilder's dispose path) rather
-  /// than leaking it for the life of the app.
+  /// at once when someone starts listening (not after the WebSocket
+  /// opens — on a slow or sleeping server that wait was the spinner),
+  /// refetch on every WebSocket (re)connect and on every matching
+  /// invalidation, and let go of the shared socket once the last
+  /// listener unsubscribes (StreamBuilder's dispose path).
   Stream<T> _buildStream<T>({
-    required WsChannel channel,
+    required String wsPath,
     required Set<String> matchTypes,
     required Future<T> Function() fetch,
   }) {
     late final StreamController<T> controller;
+    WsChannel? channel;
     StreamSubscription<void>? connectedSub;
     StreamSubscription<Map<String, dynamic>>? eventsSub;
+    var latest = 0;
 
     Future<void> refetch() async {
+      // Only the newest fetch may update the screen: an older, slower
+      // response must not overwrite a newer one.
+      final mine = ++latest;
       try {
         final value = await fetch();
-        if (!controller.isClosed) controller.add(value);
+        if (!controller.isClosed && mine == latest) controller.add(value);
       } catch (e, stackTrace) {
-        if (!controller.isClosed) controller.addError(e, stackTrace);
+        if (!controller.isClosed && mine == latest) {
+          controller.addError(e, stackTrace);
+        }
       }
     }
 
     controller = StreamController<T>.broadcast(
       onListen: () {
-        connectedSub = channel.onConnected.listen((_) => refetch());
-        eventsSub = channel.events.listen((event) {
+        final ch = _acquireChannel(wsPath);
+        channel = ch;
+        connectedSub = ch.onConnected.listen((_) => refetch());
+        eventsSub = ch.events.listen((event) {
           if (matchTypes.contains(event['type'])) refetch();
         });
-        channel.connect();
+        refetch();
       },
       onCancel: () {
         connectedSub?.cancel();
         eventsSub?.cancel();
-        channel.close();
+        final ch = channel;
+        if (ch != null) _releaseChannel(wsPath, ch);
+        channel = null;
       },
     );
 
@@ -232,4 +270,11 @@ class CaseDataServiceException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class _SharedChannel {
+  _SharedChannel(this.channel);
+
+  final WsChannel channel;
+  int users = 0;
 }
