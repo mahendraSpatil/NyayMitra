@@ -40,8 +40,9 @@ def test_limit_respected():
 
 def test_every_entry_names_crpc_and_bnss():
     for p in statute_kb.PROVISIONS:
-        assert "CrPC" in p.title or "Constitution" in p.title, p.key
-        assert "BNSS" in p.title, p.key
+        text = p.title + " " + p.summary  # general entries name the sections in the summary
+        assert "CrPC" in text or "Constitution" in text, p.key
+        assert "BNSS" in text, p.key
 
 
 def test_law_lands_in_relevant_law_block():

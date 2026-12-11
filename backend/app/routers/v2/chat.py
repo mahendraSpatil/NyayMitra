@@ -13,7 +13,8 @@ from ...db.models import Case, Hearing
 from ...dependencies import CurrentUser, require_case_member_from_body
 from ...llm.base import LLMProvider, LLMUnavailable
 from ...llm.factory import get_llm
-from ...models.v2.chat import ChatRequest, ChatResponse, CitedDocument, SkippedDocument
+from ...llm.precedent_kb import Judgment
+from ...models.v2.chat import ChatRequest, ChatResponse, CitedDocument, LegalSource, SkippedDocument
 from ...services.v2.case_document_context import (
     fetch_case_document_context,
     fetch_excluded_documents,
@@ -108,9 +109,10 @@ _require_optional_case_member = require_case_member_from_body("caseId", optional
 # TODO(ner_service): no jurisdiction/statute extraction yet — CASE
 #     DETAILS in the prompt comes from the case's own Postgres columns,
 #     not NER over its documents.
-# TODO(retrieval_service): no case-law retrieval yet — that's a
-#     cross-encoder reranker over past judgments, separate from the
-#     case's own documents fetched below.
+# Past cases: checked Supreme Court judgments and Articles of the
+#     Constitution are picked by keyword for each question
+#     (app/llm/precedent_kb.py) and returned as legalSources when the
+#     answer names them. Works with no case and no file.
 # Translation: the model answers in English (it writes Hindi/Marathi
 #     poorly); for language=hi/mr the checked answer is translated with
 #     Bhashini (app/services/translation.py), English kept alongside.
@@ -244,6 +246,14 @@ async def chat(
         citedDocuments=cited_documents,
         skippedDocuments=skipped_documents,
         fieldsPendingReview=pending_review,
+        legalSources=[_legal_source(s) for s in draft.sources],
         modelUsed=draft.model,
         latencyMs=draft.latency_ms,
     )
+
+
+def _legal_source(source) -> LegalSource:
+    if isinstance(source, Judgment):
+        return LegalSource(kind="judgment", title=source.label, citation=f"{source.citation}, Supreme Court of India",
+                           summary=source.holding, url=source.url)
+    return LegalSource(kind="article", title=f"{source.label}: {source.title}", summary=source.summary, url=source.url)

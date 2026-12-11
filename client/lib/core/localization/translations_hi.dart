@@ -629,4 +629,40 @@ const translationsHi = <String, String>{
       'आप केवल अपने अपलोड किए दस्तावेज़ ही हटा सकते हैं।',
   'Only the family that created this case can delete it.':
       'इस मामले को केवल वही परिवार हटा सकता है जिसने इसे बनाया है।',
+  'Based on these checked sources:':
+      'इन जाँचे गए स्रोतों पर आधारित:',
+  'Constitution of India':
+      'भारत का संविधान',
+  'Read the full judgment':
+      'पूरा फैसला पढ़ें',
+  'Read the full text':
+      'पूरा पाठ पढ़ें',
+  'Could not open the link.':
+      'लिंक नहीं खुल सका।',
+  'Try asking:':
+      'ऐसे पूछकर देखें:',
+  'Thinking…':
+      'सोच रहा हूँ…',
+  'What has the Supreme Court said about bail?':
+      'सुप्रीम कोर्ट ने जमानत के बारे में क्या कहा है?',
+  'Can police arrest someone without a reason?':
+      'क्या पुलिस बिना कारण किसी को गिरफ्तार कर सकती है?',
+  'What does the Constitution say about arrest?':
+      'संविधान में गिरफ्तारी के बारे में क्या लिखा है?',
+  'What is default bail?':
+      'डिफ़ॉल्ट जमानत क्या है?',
+  'How can we get a free lawyer?':
+      'हमें मुफ्त वकील कैसे मिल सकता है?',
+  'How long can an undertrial be kept in jail?':
+      'विचाराधीन कैदी को कितने समय तक जेल में रखा जा सकता है?',
+  'When is the next hearing?':
+      'अगली सुनवाई कब है?',
+  'What are the charges in the FIR?':
+      'एफआईआर में कौन से आरोप हैं?',
+  'Are there past cases like this one?':
+      'क्या इस जैसे पिछले मामले हैं?',
+  'How long can a case like this take?':
+      'ऐसा केस कितने समय तक चल सकता है?',
+  'What punishment is possible for this charge?':
+      'इस आरोप में कितनी सजा हो सकती है?',
 };

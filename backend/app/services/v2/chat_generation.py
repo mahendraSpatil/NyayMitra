@@ -22,6 +22,15 @@ from ...config import settings
 from ...llm.answer_checks import check_answer, collapse_repeats
 from ...llm.base import LLMProvider, LLMResult
 from ...llm.prompts import build_alpaca_prompt, build_messages, neutralise_instructions, select_excerpt
+from ...llm.legal_terms import find_terms, terms_context
+from ...llm.precedent_kb import (
+    ASKS_CONSTITUTION,
+    ASKS_PRECEDENT,
+    find_articles,
+    find_judgments,
+    mentioned_sources,
+    precedent_context,
+)
 from ...llm.statute_kb import law_for, question_topics, statute_context
 from .case_document_context import DocumentContext
 
@@ -47,10 +56,24 @@ async def generate_draft(
     # answers come from checked text instead of the model's memory.
     case_sections = _case_ipc_sections(case_details)
     law = statute_context(question, case_sections=case_sections) if settings.statute_kb_enabled else ""
+    # Past Supreme Court judgments, Articles of the Constitution and the
+    # meaning of legal words (app/llm/precedent_kb.py, legal_terms.py):
+    # checked text the model can answer from with no file uploaded.
+    judgments = find_judgments(question, case_sections) if settings.precedent_kb_enabled else []
+    articles = find_articles(question) if settings.precedent_kb_enabled else []
+    terms = find_terms(question) if settings.statute_kb_enabled else []
+    precedents = precedent_context(judgments, articles)
+    # Asked about past cases or the Constitution: put those first, so the
+    # model does not credit a statute summary to the Supreme Court.
+    first = (precedents, law) if (ASKS_PRECEDENT.search(question) or ASKS_CONSTITUTION.search(question)) else (law, precedents)
+    law = "\n\n".join(p for p in (*first, terms_context(terms)) if p)
     asked = question
     if _DEVANAGARI.search(question):
         # The model reads Hindi/Marathi poorly; name the topic in English.
         topics = question_topics(question, case_sections) if settings.statute_kb_enabled else []
+        topics += [t.title.split(" — ", 1)[0] for t in terms]
+        if judgments and not topics:
+            topics.append("what the Supreme Court has held in past cases")
         if topics:
             asked = f"{question} (in English: a question about {', '.join(topics)})"
 
@@ -78,8 +101,9 @@ async def generate_draft(
     if settings.answer_checks_enabled:
         case_text = json.dumps(case_details, ensure_ascii=False, default=str) + "\n" + "\n".join(d.text for d in documents)
         offences, provisions = law_for(question, case_sections) if settings.statute_kb_enabled else ([], [])
-        text = check_answer(text, question, offences, case_text, provisions)
-    return replace(result, text=text)
+        text = check_answer(text, question, offences, case_text, provisions, judgments, articles, law,
+                            has_case=bool(case_details) or bool(documents))
+    return replace(result, text=text, sources=tuple(mentioned_sources(text, judgments, articles)))
 
 
 _DEVANAGARI = re.compile(r"[\u0900-\u097F]")

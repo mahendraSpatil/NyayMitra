@@ -45,6 +45,9 @@ def check(answer: str, case: dict) -> tuple[list, list]:
     return missing, bad
 
 
+ONLY: tuple[str, ...] = ()  # --only pc-,con-: run just these id prefixes
+
+
 async def run(variant: str, split: str) -> dict:
     variants.apply(variant)
     settings.llm_temperature = 0.0  # repeatable runs
@@ -52,6 +55,8 @@ async def run(variant: str, split: str) -> dict:
     rows = []
     for case in CASES:
         if split != "all" and case["split"] != split:
+            continue
+        if ONLY and not case["id"].startswith(ONLY):
             continue
         t0 = time.time()
         try:
@@ -83,7 +88,10 @@ def main() -> None:
     ap.add_argument("--variant", default="baseline")
     ap.add_argument("--split", default="dev", choices=["dev", "test", "all"])
     ap.add_argument("--label", default=None, help="name for the result file (default: the variant)")
+    ap.add_argument("--only", default="", help="comma-separated id prefixes to run, e.g. pc-,con-")
     args = ap.parse_args()
+    global ONLY
+    ONLY = tuple(p for p in args.only.split(",") if p)
     label = args.label or args.variant
     OUT.mkdir(parents=True, exist_ok=True)
     result = asyncio.run(run(args.variant, args.split))

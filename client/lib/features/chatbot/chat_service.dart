@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import '../../core/models/chat_message.dart' show CitedDocument, SkippedDocument;
+import '../../core/models/chat_message.dart' show CitedDocument, LegalSource, SkippedDocument;
 import '../../core/services/api_client.dart';
 import '../../core/localization/app_language.dart';
 
@@ -17,9 +17,13 @@ class ChatReply {
     this.language = 'en',
     this.textEnglish,
     this.translationFailed = false,
+    this.legalSources = const [],
   });
 
   final String text;
+
+  /// Supreme Court judgments / Articles of the Constitution the answer names.
+  final List<LegalSource> legalSources;
 
   /// The language [text] is in ('en', 'hi' or 'mr').
   final String language;
@@ -109,6 +113,9 @@ class ChatService {
       language: json['language'] as String? ?? 'en',
       textEnglish: json['textEnglish'] as String?,
       translationFailed: json['translationFailed'] as bool? ?? false,
+      legalSources: (json['legalSources'] as List<dynamic>? ?? const [])
+          .map((e) => LegalSource.fromMap(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }

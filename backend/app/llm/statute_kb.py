@@ -59,7 +59,7 @@ PROVISIONS: tuple[Provision, ...] = (
             "called default bail, if they apply for it and are ready to give bail. The right must be claimed "
             "before the charge sheet is filed."
         ),
-        patterns=(r"charge.?sheet", r"chargesheet", r"आरोप\s?पत्र", r"चार्जशीट", r"दोषारोपपत्र", r"\b167\b", r"\b187\b", r"default bail", r"60 days", r"90 days",
+        patterns=(r"charge.?sheet", r"chargesheet", r"आरोप\s?पत्र", r"चार्जशीट", r"दोषारोपपत्र", r"\b167\b", r"\b187\b", r"default bail", r"डिफ़ॉल्ट", r"डिफॉल्ट", r"60 days", r"90 days",
                   r"police custody", r"judicial custody", r"remand"),
     ),
     Provision(
@@ -118,6 +118,41 @@ PROVISIONS: tuple[Provision, ...] = (
                   r"वकील\s+नहीं", r"वकील\s+नाही", r"मुफ्त", r"मोफत", r"कानूनी\s+सहायता", r"विधी\s+सेवा",
                   r"पैसे\s+(भी\s+)?(नहीं|नाहीत|नाही)",
                   r"\b304\b", r"\b341\b", r"39a", r"(need|get|find).*(lawyer|advocate)"),
+    ),
+    Provision(
+        key="case_duration",
+        title="How long a criminal case can take — national figures and time limits",
+        summary=(
+            "No one can say exactly how long one case will take; it depends on the court, the number of witnesses "
+            "and how often hearings are adjourned. How long people in jail have been waiting so far (NCRB Prison "
+            "Statistics India 2024, all of India, on 31 December 2024): of 3,71,440 undertrials, about 70% had been in "
+            "jail for less than a year, 14% for 1 to 2 years, 8% for 2 to 3 years, 6% for 3 to 5 years and 2% for more "
+            "than 5 years. These figures are waiting time in jail, not how long cases take. "
+            "Rules that limit the waiting: bail after 60 days — if a magistrate's trial for a non-bailable offence is "
+            "not finished within 60 days of the first date fixed for evidence, an accused kept in custody all that "
+            "time should get bail unless the magistrate records reasons (Section 437(6) CrPC / Section 480(6) BNSS). "
+            "Under the BNSS the judgment should come within 30 days of the end of arguments (45 at most, Section 258 "
+            "BNSS). No undertrial may stay in jail beyond half the maximum sentence without the court's written "
+            "reasons (Section 436A CrPC / Section 479 BNSS)."
+        ),
+        patterns=(r"how long.*(case|trial|hearing|court).*(take|last|run|go on|continue|finish|end)",
+                  r"how (long|many (years|months)).*(case|trial)", r"when will (the |this |his |her )?(case|trial) (end|finish|be over)",
+                  r"(case|trial) (take|last|run)s?", r"(कितना|कितने)\s+(समय|साल|महीने).*(केस|मामला|मुकदमा|ट्रायल)",
+                  r"(केस|मामला|मुकदमा).*(कब तक|कितना समय|कितने समय|कितने साल)", r"खटला.*(किती|कधी)", r"किती\s+(वेळ|वर्षे|महिने)"),
+    ),
+    Provision(
+        key="sentencing",
+        title="What punishment is possible — how sentencing works",
+        summary=(
+            "The law for each offence sets the most (and sometimes the least) punishment; the judge decides the actual "
+            "sentence within it only if the accused is convicted, after hearing both sides on the sentence. Nobody can "
+            "know the sentence in advance. Time already spent in jail as an undertrial is subtracted from any jail "
+            "sentence (Section 428 CrPC / Section 468 BNSS). For offences not punishable with death or life "
+            "imprisonment, the court may release a convicted person on probation of good conduct instead of sending "
+            "them to jail, especially a first-time offender (Section 4 of the Probation of Offenders Act 1958)."
+        ),
+        patterns=(r"punish", r"sentence", r"how many years.*(jail|prison|inside)", r"(jail|prison) term", r"what (will|can) (happen|he get|she get)",
+                  r"\bsaza\b", r"सजा", r"सज़ा", r"शिक्षा", r"कितने साल.*(जेल|सजा)", r"probation", r"first.time offender"),
     ),
     Provision(
         key="meet_lawyer",

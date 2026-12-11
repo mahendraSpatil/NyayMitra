@@ -24,6 +24,9 @@ class LLMResult:
     latency_ms: int
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
+    # Judgments / Articles of the Constitution the answer names (set by
+    # chat_generation.generate_draft, empty from the providers).
+    sources: tuple = ()
 
 
 class LLMProvider(ABC):

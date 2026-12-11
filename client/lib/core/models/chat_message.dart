@@ -56,6 +56,39 @@ class SkippedDocument {
   }
 }
 
+/// A checked Supreme Court judgment or Article of the Constitution the
+/// answer relies on (backend app/llm/precedent_kb.py).
+class LegalSource {
+  const LegalSource({
+    required this.kind,
+    required this.title,
+    required this.summary,
+    required this.url,
+    this.citation,
+  });
+
+  /// 'judgment' or 'article'.
+  final String kind;
+  final String title;
+  final String? citation;
+  final String summary;
+
+  /// A search for the full text on Indian Kanoon.
+  final String url;
+
+  bool get isJudgment => kind == 'judgment';
+
+  factory LegalSource.fromMap(Map<String, dynamic> map) {
+    return LegalSource(
+      kind: map['kind'] as String? ?? 'judgment',
+      title: map['title'] as String? ?? '',
+      citation: map['citation'] as String?,
+      summary: map['summary'] as String? ?? '',
+      url: map['url'] as String? ?? '',
+    );
+  }
+}
+
 class ChatMessage {
   final String id;
   final ChatRole role;
@@ -74,6 +107,7 @@ class ChatMessage {
   final List<CitedDocument> citedDocuments;
   final List<SkippedDocument> skippedDocuments;
   final int fieldsPendingReview;
+  final List<LegalSource> legalSources;
 
   const ChatMessage({
     required this.id,
@@ -87,5 +121,6 @@ class ChatMessage {
     this.citedDocuments = const [],
     this.skippedDocuments = const [],
     this.fieldsPendingReview = 0,
+    this.legalSources = const [],
   });
 }

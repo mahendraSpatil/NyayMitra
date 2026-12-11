@@ -629,4 +629,40 @@ const translationsMr = <String, String>{
       'तुम्ही फक्त तुम्ही अपलोड केलेली कागदपत्रेच हटवू शकता.',
   'Only the family that created this case can delete it.':
       'हा खटला फक्त तो तयार करणारे कुटुंबच हटवू शकते.',
+  'Based on these checked sources:':
+      'या तपासलेल्या स्रोतांवर आधारित:',
+  'Constitution of India':
+      'भारताचे संविधान',
+  'Read the full judgment':
+      'संपूर्ण निकाल वाचा',
+  'Read the full text':
+      'संपूर्ण मजकूर वाचा',
+  'Could not open the link.':
+      'लिंक उघडता आली नाही.',
+  'Try asking:':
+      'असे विचारून पाहा:',
+  'Thinking…':
+      'विचार करत आहे…',
+  'What has the Supreme Court said about bail?':
+      'सर्वोच्च न्यायालयाने जामिनाबद्दल काय म्हटले आहे?',
+  'Can police arrest someone without a reason?':
+      'पोलीस कारणाशिवाय कोणालाही अटक करू शकतात का?',
+  'What does the Constitution say about arrest?':
+      'राज्यघटनेत अटकेबद्दल काय लिहिले आहे?',
+  'What is default bail?':
+      'डिफॉल्ट जामीन म्हणजे काय?',
+  'How can we get a free lawyer?':
+      'आम्हाला मोफत वकील कसा मिळेल?',
+  'How long can an undertrial be kept in jail?':
+      'विचाराधीन कैद्याला किती काळ तुरुंगात ठेवता येते?',
+  'When is the next hearing?':
+      'पुढील सुनावणी कधी आहे?',
+  'What are the charges in the FIR?':
+      'एफआयआरमध्ये कोणते आरोप आहेत?',
+  'Are there past cases like this one?':
+      'या सारखे पूर्वीचे खटले आहेत का?',
+  'How long can a case like this take?':
+      'असा खटला किती काळ चालू शकतो?',
+  'What punishment is possible for this charge?':
+      'या आरोपासाठी किती शिक्षा होऊ शकते?',
 };

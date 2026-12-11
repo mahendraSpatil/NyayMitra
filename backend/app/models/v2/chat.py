@@ -28,6 +28,17 @@ class SkippedDocument(BaseModel):
     ocrConfidence: float | None = None
 
 
+class LegalSource(BaseModel):
+    """A past Supreme Court judgment or an Article of the Constitution the
+    answer relies on (app/llm/precedent_kb.py): shown under the answer."""
+
+    kind: str  # "judgment" | "article"
+    title: str  # "Arnesh Kumar v. State of Bihar (2014)" / "Article 22 of the Constitution"
+    citation: str | None = None  # "(2014) 8 SCC 273"
+    summary: str
+    url: str
+
+
 class ChatResponse(BaseModel):
     text: str
     verificationStatus: str = "unverified"
@@ -52,3 +63,4 @@ class ChatResponse(BaseModel):
     # Hindi/Marathi was asked for but translation failed (or Bhashini isn't
     # set up), so `text` is English. Never silently swapped.
     translationFailed: bool = False
+    legalSources: list[LegalSource] = Field(default_factory=list)

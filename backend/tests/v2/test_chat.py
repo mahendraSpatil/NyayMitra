@@ -418,3 +418,36 @@ def test_chat_greeting_in_hindi_is_fixed_text_not_a_bhashini_call(client, auth_h
     assert body["text"].startswith("नमस्ते!")
     assert body["textEnglish"].startswith("Namaste!")
     assert translator.calls == [] and fake_llm.calls == []
+
+
+def test_past_case_question_without_a_case_returns_the_judgment_as_a_source(client, auth_headers):
+    provider = _FakeProvider(text="In Arnesh Kumar v. State of Bihar (2014), the Supreme Court held that arrest should be the exception.")
+    app.dependency_overrides[get_llm] = lambda: provider
+    try:
+        response = client.post(
+            "/api/v2/chat",
+            json={"message": "What has the Supreme Court said about arrest for small offences?"},
+            headers=auth_headers("family"),
+        )
+    finally:
+        del app.dependency_overrides[get_llm]
+    assert response.status_code == 200, response.text
+    body = response.json()
+    prompt = str(provider.calls[0])
+    assert "Arnesh Kumar v. State of Bihar (2014), Supreme Court of India, (2014) 8 SCC 273" in prompt
+    assert [s["title"] for s in body["legalSources"]] == ["Arnesh Kumar v. State of Bihar (2014)"]
+    source = body["legalSources"][0]
+    assert source["kind"] == "judgment" and source["url"].startswith("https://indiankanoon.org/search/")
+    assert source["citation"] == "(2014) 8 SCC 273, Supreme Court of India"
+
+
+def test_invented_judgment_never_reaches_the_family(client, auth_headers):
+    provider = _FakeProvider(text="In Mehta v. State of Gujarat (2018), bail was given at once. Bail depends on the court.")
+    app.dependency_overrides[get_llm] = lambda: provider
+    try:
+        response = client.post("/api/v2/chat", json={"message": "Can he get bail?"}, headers=auth_headers("family"))
+    finally:
+        del app.dependency_overrides[get_llm]
+    body = response.json()
+    assert "Mehta" not in body["text"]
+    assert body["legalSources"] == []

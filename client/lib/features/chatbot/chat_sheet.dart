@@ -6,6 +6,7 @@ import '../../core/models/case.dart';
 import '../../core/models/case_document.dart';
 import '../../core/models/chat_message.dart';
 import '../../core/services/api_client.dart';
+import '../../core/services/document_opener.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/upload_document_sheet.dart';
 import '../../core/widgets/verification_tag.dart';
@@ -160,6 +161,11 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
     _scrollToBottom();
   }
 
+  void _ask(String question) {
+    _inputController.text = question;
+    _send();
+  }
+
   Future<void> _send() async {
     final text = _inputController.text.trim();
     if (text.isEmpty || _isSending) return;
@@ -201,6 +207,7 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
                 ? VerificationStatus.verified
                 : VerificationStatus.unverified,
             citedSections: reply.citedSections,
+            legalSources: reply.legalSources,
           ),
         );
         _isSending = false;
@@ -256,9 +263,11 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
               padding: const EdgeInsets.all(16),
               children: [
                 const _AssistantGreeting(),
+                if (!_messages.any((m) => m.role != ChatRole.note) && !_isSending)
+                  _SuggestedQuestions(hasCase: _caseId != null, onAsk: _ask),
                 for (final message in _messages)
                   _MessageBubble(message: message),
-                if (_isSending) const _PendingBubble(),
+                if (_isSending) _PendingBubble(hasCase: _caseId != null),
                 if (_errorText != null) _ErrorBubble(text: _errorText!),
               ],
             ),
@@ -480,6 +489,11 @@ class _MessageBubbleState extends State<_MessageBubble> {
                 style: AppTextStyles.cardSubtitle,
               ),
             ),
+          if (!isUser && message.legalSources.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(tr('Based on these checked sources:'), style: AppTextStyles.cardSubtitle),
+            for (final source in message.legalSources) _LegalSourceCard(source: source),
+          ],
           if (!isUser) ...[
             const SizedBox(height: 6),
             VerificationTag(
@@ -521,7 +535,10 @@ class _MessageBubbleState extends State<_MessageBubble> {
 }
 
 class _PendingBubble extends StatelessWidget {
-  const _PendingBubble();
+  const _PendingBubble({required this.hasCase});
+
+  /// With no case there is no document to read: say "Thinking…".
+  final bool hasCase;
 
   @override
   Widget build(BuildContext context) {
@@ -548,7 +565,7 @@ class _PendingBubble extends StatelessWidget {
               // document" from "the model is still generating," and
               // guessing which phase is active would just be wrong some
               // of the time for no real benefit.
-              Text(tr('Reading your document…'), style: AppTextStyles.body),
+              Text(hasCase ? tr('Reading your document…') : tr('Thinking…'), style: AppTextStyles.body),
             ],
           ),
         ),
@@ -612,6 +629,152 @@ class _Bubble extends StatelessWidget {
                 color: isUser ? AppColors.surface : AppColors.ink,
               ),
             ),
+      ),
+    );
+  }
+}
+
+
+/// Tap-to-ask questions shown before the first message, so a family that
+/// does not know what to ask sees what the assistant can answer —
+/// including past Supreme Court cases and the Constitution, which need no
+/// uploaded file.
+class _SuggestedQuestions extends StatelessWidget {
+  const _SuggestedQuestions({required this.hasCase, required this.onAsk});
+
+  final bool hasCase;
+  final ValueChanged<String> onAsk;
+
+  static const _general = [
+    'What has the Supreme Court said about bail?',
+    'Can police arrest someone without a reason?',
+    'What does the Constitution say about arrest?',
+    'What is default bail?',
+    'How can we get a free lawyer?',
+    'How long can an undertrial be kept in jail?',
+  ];
+
+  static const _aboutCase = [
+    'When is the next hearing?',
+    'What are the charges in the FIR?',
+    'Are there past cases like this one?',
+    'How long can a case like this take?',
+    'What punishment is possible for this charge?',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final questions = [if (hasCase) ..._aboutCase, ..._general];
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tr('Try asking:'), style: AppTextStyles.cardSubtitle),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final q in questions)
+                ActionChip(
+                  label: Text(tr(q), style: AppTextStyles.body.copyWith(fontSize: 14)),
+                  backgroundColor: AppColors.surface,
+                  side: const BorderSide(color: AppColors.border),
+                  onPressed: () => onAsk(tr(q)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One judgment / Article under an answer: name and citation; tap to read
+/// the checked summary and open the full text.
+class _LegalSourceCard extends StatefulWidget {
+  const _LegalSourceCard({required this.source});
+
+  final LegalSource source;
+
+  @override
+  State<_LegalSourceCard> createState() => _LegalSourceCardState();
+}
+
+class _LegalSourceCardState extends State<_LegalSourceCard> {
+  bool _open = false;
+
+  Future<void> _openFullText() async {
+    final opened = await openDocumentUrl(widget.source.url);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Could not open the link.'))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final source = widget.source;
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _open = !_open),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    source.isJudgment ? Icons.gavel_outlined : Icons.menu_book_outlined,
+                    size: 18,
+                    color: AppColors.inkMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(source.title, style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600)),
+                        Text(
+                          source.citation ?? tr('Constitution of India'),
+                          style: AppTextStyles.cardSubtitle,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(_open ? Icons.expand_less : Icons.expand_more, size: 20, color: AppColors.inkMuted),
+                ],
+              ),
+              if (_open) ...[
+                const SizedBox(height: 8),
+                Text(source.summary, style: AppTextStyles.body.copyWith(fontSize: 14)),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: _openFullText,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(source.isJudgment ? tr('Read the full judgment') : tr('Read the full text')),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
