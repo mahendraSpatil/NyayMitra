@@ -8,8 +8,9 @@ import '../../core/services/case_data_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/create_case_sheet.dart';
 import '../../core/widgets/status_badge.dart';
+import '../../core/localization/app_language.dart';
 
-final _dateFormat = DateFormat('MMM d, yyyy');
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 /// NGO Portal's own case list — cases this NGO worker is assigned to via
 /// ngoUids, plus the entry point to create a new one. Kept separate from
@@ -41,11 +42,11 @@ class _NgoCaseListScreenState extends State<NgoCaseListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Cases'),
+        title: Text(tr('My Cases')),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
-            tooltip: 'New Case',
+            tooltip: tr('New Case'),
             onPressed: () => _createCase(context),
           ),
         ],
@@ -59,7 +60,7 @@ class _NgoCaseListScreenState extends State<NgoCaseListScreen> {
           if (snapshot.hasError) {
             return Center(
               child: Text(
-                'Could not load cases: ${snapshot.error}',
+                tr('Could not load cases: {error}', {'error': snapshot.error}),
                 style: AppTextStyles.body,
               ),
             );
@@ -67,11 +68,11 @@ class _NgoCaseListScreenState extends State<NgoCaseListScreen> {
 
           final cases = snapshot.data ?? const <Case>[];
           if (cases.isEmpty) {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'No cases assigned yet. Tap + to create one.',
+                  tr('No cases assigned yet. Tap + to create one.'),
                   style: AppTextStyles.cardSubtitle,
                   textAlign: TextAlign.center,
                 ),
@@ -118,11 +119,11 @@ class _CaseListItem extends StatelessWidget {
           ),
         ),
         title: Text(
-          'State vs. ${theCase.undertrialName}',
+          tr('State vs. {name}', {'name': theCase.undertrialName}),
           style: AppTextStyles.cardTitle,
         ),
         subtitle: Text(
-          'FIR: ${theCase.firNumber} | ${theCase.court}',
+          tr('FIR: {fir} | {court}', {'fir': theCase.firNumber, 'court': theCase.court}),
           style: AppTextStyles.cardSubtitle,
         ),
         trailing: Column(
@@ -130,9 +131,7 @@ class _CaseListItem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             StatusBadge(
-              label: theCase.stageLabel.isEmpty
-                  ? theCase.stage
-                  : theCase.stageLabel,
+              label: theCase.displayStage,
               tone: _tone,
             ),
             if (theCase.nextHearingDate != null) ...[

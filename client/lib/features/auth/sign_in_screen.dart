@@ -5,6 +5,8 @@ import '../../core/config/api_config.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/widgets/server_settings_dialog.dart';
 import 'register_screen.dart';
+import '../../core/localization/app_language.dart';
+import '../../core/widgets/language_button.dart';
 
 class SignInScreen extends StatefulWidget {
   const SignInScreen({super.key});
@@ -47,7 +49,7 @@ class _SignInScreenState extends State<SignInScreen> {
       // e.message is already the backend's own detail text (e.g.
       // "Invalid email or password") — no need to guess a nicer string
       // client-side when the server already returns a display-ready one.
-      setState(() => _errorMessage = e.message);
+      setState(() => _errorMessage = tr(e.message));
     } catch (_) {
       // Network failure (server down, wrong address, no internet) — the
       // http client throws, not AuthServiceException. Say what to check
@@ -55,8 +57,7 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) {
         setState(
           () => _errorMessage =
-              "Can't reach the server right now. It may be switched off "
-              'or restarting — try again in a minute.',
+              tr("Can't reach the server right now. It may be switched off or restarting — try again in a minute."),
         );
       }
     } finally {
@@ -97,6 +98,11 @@ class _SignInScreenState extends State<SignInScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: LanguageButton(),
+                  ),
+                  const SizedBox(height: 8),
                   const Text(
                     'NyayMitra AI',
                     textAlign: TextAlign.center,
@@ -106,19 +112,19 @@ class _SignInScreenState extends State<SignInScreen> {
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email'),
+                    decoration: InputDecoration(labelText: tr('Email')),
                     validator: (value) =>
                         (value == null || value.trim().isEmpty)
-                        ? 'Enter your email'
+                        ? tr('Enter your email')
                         : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _passwordController,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password'),
+                    decoration: InputDecoration(labelText: tr('Password')),
                     validator: (value) => (value == null || value.isEmpty)
-                        ? 'Enter your password'
+                        ? tr('Enter your password')
                         : null,
                     onFieldSubmitted: (_) => _submit(),
                   ),
@@ -140,14 +146,14 @@ class _SignInScreenState extends State<SignInScreen> {
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Sign in'),
+                        : Text(tr('Sign in')),
                   ),
                   const SizedBox(height: 12),
                   TextButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const RegisterScreen()),
                     ),
-                    child: const Text("Don't have an account? Register"),
+                    child: Text(tr("Don't have an account? Register")),
                   ),
                   if (kDebugMode) ...[
                     const SizedBox(height: 8),

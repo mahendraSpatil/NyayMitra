@@ -326,3 +326,95 @@ def test_chat_gives_the_model_the_advocates_hearing_schedule(
     assert expected in prompt  # shown as the Indian date that was picked
     assert "nextHearing" in prompt and "most up to date" in prompt
     assert "Remand (completed)" in prompt
+
+
+# ------------------------------------------------ Hindi / Marathi answers
+
+from app.services.translation import TranslationFailed, get_translator
+
+
+class _FakeTranslator:
+    def __init__(self, fail: bool = False):
+        self.fail = fail
+        self.calls: list[tuple[str, str]] = []
+
+    async def translate(self, text, target):
+        self.calls.append((text, target))
+        if self.fail:
+            raise TranslationFailed("bhashini down")
+        return f"<{target}>{text}"
+
+
+@pytest.fixture
+def translator():
+    fake = _FakeTranslator()
+    app.dependency_overrides[get_translator] = lambda: fake
+    yield fake
+    del app.dependency_overrides[get_translator]
+
+
+def test_chat_in_marathi_translates_the_checked_english_answer(client, auth_headers, fake_llm, translator):
+    response = client.post(
+        "/api/v2/chat",
+        json={"message": "What is bail?", "language": "mr"},
+        headers=auth_headers("family"),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["text"] == "<mr>This is a test reply."
+    assert body["textEnglish"] == "This is a test reply."
+    assert body["language"] == "mr"
+    assert body["translationFailed"] is False
+    # The model itself is still asked in English (it writes Marathi poorly).
+    assert translator.calls == [("This is a test reply.", "mr")]
+
+
+def test_chat_in_english_never_calls_the_translator(client, auth_headers, fake_llm, translator):
+    for language in ("en", "ta", ""):
+        body = client.post(
+            "/api/v2/chat",
+            json={"message": "What is bail?", "language": language},
+            headers=auth_headers("family"),
+        ).json()
+        assert body["text"] == "This is a test reply."
+        assert body["language"] == "en" and body["textEnglish"] is None
+    assert translator.calls == []
+
+
+def test_chat_translation_failure_returns_english_and_says_so(client, auth_headers, fake_llm):
+    fake = _FakeTranslator(fail=True)
+    app.dependency_overrides[get_translator] = lambda: fake
+    try:
+        body = client.post(
+            "/api/v2/chat",
+            json={"message": "What is bail?", "language": "hi"},
+            headers=auth_headers("family"),
+        ).json()
+    finally:
+        del app.dependency_overrides[get_translator]
+    assert body["text"] == "This is a test reply."
+    assert body["language"] == "en"
+    assert body["translationFailed"] is True
+
+
+def test_chat_without_bhashini_configured_says_translation_failed(client, auth_headers, fake_llm):
+    app.dependency_overrides[get_translator] = lambda: None
+    try:
+        body = client.post(
+            "/api/v2/chat",
+            json={"message": "What is bail?", "language": "hi"},
+            headers=auth_headers("family"),
+        ).json()
+    finally:
+        del app.dependency_overrides[get_translator]
+    assert body["translationFailed"] is True and body["text"] == "This is a test reply."
+
+
+def test_chat_greeting_in_hindi_is_fixed_text_not_a_bhashini_call(client, auth_headers, fake_llm, translator):
+    body = client.post(
+        "/api/v2/chat", json={"message": "नमस्ते", "language": "hi"}, headers=auth_headers("family")
+    ).json()
+    assert body["language"] == "hi"
+    assert body["text"].startswith("नमस्ते!")
+    assert body["textEnglish"].startswith("Namaste!")
+    assert translator.calls == [] and fake_llm.calls == []

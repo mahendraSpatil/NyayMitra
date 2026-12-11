@@ -4,8 +4,9 @@ import 'package:intl/intl.dart';
 import '../models/case_event.dart';
 import '../services/case_service.dart';
 import '../theme/app_theme.dart';
+import '../localization/app_language.dart';
 
-final _dateFormat = DateFormat('MMM d, yyyy');
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 /// Opens the "log a case event" sheet — add-only (no edit/delete, unlike
 /// HearingFormSheet), matching the scope of what case_events needs right
@@ -64,7 +65,7 @@ class _CaseEventFormSheetState extends State<CaseEventFormSheet> {
   Future<void> _submit() async {
     final title = _titleController.text.trim();
     if (title.isEmpty || _isSubmitting) {
-      setState(() => _errorText = title.isEmpty ? 'Enter a title.' : null);
+      setState(() => _errorText = title.isEmpty ? tr('Enter a title.') : null);
       return;
     }
 
@@ -86,7 +87,7 @@ class _CaseEventFormSheetState extends State<CaseEventFormSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }
@@ -104,11 +105,11 @@ class _CaseEventFormSheetState extends State<CaseEventFormSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Log Case Event', style: AppTextStyles.portalTitle),
+          Text(tr('Log Case Event'), style: AppTextStyles.portalTitle),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             initialValue: _eventType,
-            decoration: const InputDecoration(labelText: 'Type'),
+            decoration: InputDecoration(labelText: tr('Type')),
             items: [
               for (final option in caseEventTypeOptions)
                 DropdownMenuItem(
@@ -124,8 +125,8 @@ class _CaseEventFormSheetState extends State<CaseEventFormSheet> {
           TextField(
             controller: _titleController,
             enabled: !_isSubmitting,
-            decoration: const InputDecoration(
-              labelText: 'Title (e.g. Charge sheet filed at Sessions Court)',
+            decoration: InputDecoration(
+              labelText: tr('Title (e.g. Charge sheet filed at Sessions Court)'),
             ),
           ),
           const SizedBox(height: 12),
@@ -134,7 +135,7 @@ class _CaseEventFormSheetState extends State<CaseEventFormSheet> {
             icon: const Icon(Icons.calendar_today),
             label: Text(
               _date == null
-                  ? 'Choose date (optional)'
+                  ? tr('Choose date (optional)')
                   : _dateFormat.format(_date!),
             ),
           ),
@@ -150,7 +151,7 @@ class _CaseEventFormSheetState extends State<CaseEventFormSheet> {
                       color: AppColors.surface,
                     ),
                   )
-                : const Text('Add Event'),
+                : Text(tr('Add Event')),
           ),
           if (_errorText != null) ...[
             const SizedBox(height: 8),

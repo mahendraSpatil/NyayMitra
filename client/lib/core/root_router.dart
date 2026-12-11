@@ -7,6 +7,7 @@ import '../features/auth/not_provisioned_screen.dart';
 import '../features/auth/sign_in_screen.dart';
 import '../features/family/family_home.dart';
 import '../features/ngo/ngo_home.dart';
+import 'localization/app_language.dart';
 import 'models/user_profile.dart';
 import 'services/auth_service.dart';
 
@@ -38,6 +39,7 @@ class _RootRouterState extends State<RootRouter> {
     super.initState();
     _subscription = _authService.userChanges.listen((user) {
       if (!mounted) return;
+      AppLanguage.instance.adoptAccountLanguage(user?.preferredLanguage);
       setState(() {
         _user = user;
         _restoring = false;

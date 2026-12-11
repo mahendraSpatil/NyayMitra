@@ -1,21 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import 'core/config/api_config.dart';
+import 'core/localization/app_language.dart';
 import 'core/root_router.dart';
 import 'core/theme/app_theme.dart';
-import 'features/family/family_strings.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Loads date-formatting data for every locale the Family Portal supports,
-  // once, at startup — DateFormat(pattern, locale) throws for a locale
-  // that hasn't been initialized, and doing this lazily inside the portal
-  // would mean the first render with a new locale either needs to await
-  // it or risk that throw.
-  for (final locale in supportedFamilyLocales) {
-    await initializeDateFormatting(locale);
+  // Loads date-formatting data for every language the app ships in, once,
+  // at startup — DateFormat(pattern, locale) throws for a locale that
+  // hasn't been initialized. Digits stay 0-9 in every language, the same
+  // as FIR and section numbers on the papers.
+  for (final code in supportedLanguages) {
+    await initializeDateFormatting(code);
+    DateFormat.useNativeDigitsByDefaultFor(code, false);
   }
+  await AppLanguage.instance.load();
+  Intl.defaultLocale = AppLanguage.instance.value;
   // Which backend to talk to — a server address saved in the app wins
   // over the build-time default (api_config.dart).
   await ServerConfig.load();
@@ -29,14 +33,42 @@ Future<void> main() async {
   runApp(const NyayMitraApp());
 }
 
-class NyayMitraApp extends StatelessWidget {
+class NyayMitraApp extends StatefulWidget {
   const NyayMitraApp({super.key});
+
+  @override
+  State<NyayMitraApp> createState() => _NyayMitraAppState();
+}
+
+class _NyayMitraAppState extends State<NyayMitraApp> {
+  @override
+  void initState() {
+    super.initState();
+    AppLanguage.instance.addListener(_onLanguageChanged);
+  }
+
+  @override
+  void dispose() {
+    AppLanguage.instance.removeListener(_onLanguageChanged);
+    super.dispose();
+  }
+
+  void _onLanguageChanged() {
+    Intl.defaultLocale = AppLanguage.instance.value;
+    setState(() {});
+    // Everything below re-reads tr() in place: no screen is reopened and
+    // nothing typed or scrolled is lost.
+    rebuildForLanguage(context);
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'NyayMitra AI',
       theme: AppTheme.light(),
+      locale: Locale(AppLanguage.instance.value),
+      supportedLocales: [for (final code in supportedLanguages) Locale(code)],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: const RootRouter(),
     );
   }

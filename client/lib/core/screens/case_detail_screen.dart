@@ -14,10 +14,12 @@ import '../widgets/document_tile.dart';
 import '../widgets/hearing_form_sheet.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/upload_document_sheet.dart';
+import '../localization/app_language.dart';
+import '../widgets/language_button.dart';
 
-final _dateTimeFormat = DateFormat('MMM d, h:mm a');
+DateFormat get _dateTimeFormat => DateFormat('MMM d, h:mm a');
 
-final _dateFormat = DateFormat('MMM d, yyyy');
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 /// Shared by the Advocate Console and NGO Portal — a case looks the same
 /// either way, but hearing add/edit/remove is only offered to whichever
@@ -72,21 +74,20 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
       await showDialog<void>(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text('Invite Code'),
+          title: Text(tr('Invite Code')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Share this code with a family member. It works once and '
-                'stops working after it\'s used or after it expires.',
+              Text(
+                tr("Share this code with a family member. It works once and stops working after it's used or after it expires."),
                 style: AppTextStyles.cardSubtitle,
               ),
               const SizedBox(height: 16),
               SelectableText(invite.code, style: AppTextStyles.portalTitle),
               const SizedBox(height: 8),
               Text(
-                'Expires ${_dateTimeFormat.format(invite.expiresAt.toLocal())}',
+                tr('Expires {date}', {'date': _dateTimeFormat.format(invite.expiresAt.toLocal())}),
                 style: AppTextStyles.cardSubtitle,
               ),
             ],
@@ -95,11 +96,11 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
             TextButton(
               onPressed: () =>
                   Clipboard.setData(ClipboardData(text: invite.code)),
-              child: const Text('Copy'),
+              child: Text(tr('Copy')),
             ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Done'),
+              child: Text(tr('Done')),
             ),
           ],
         ),
@@ -107,7 +108,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not generate an invite: $e')),
+        SnackBar(content: Text(tr('Could not generate an invite: {error}', {'error': tr('$e')}))),
       );
     }
   }
@@ -115,7 +116,10 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Case Details')),
+      appBar: AppBar(
+        title: Text(tr('Case Details')),
+        actions: const [LanguageButton(), SizedBox(width: 8)],
+      ),
       body: StreamBuilder<Case?>(
         stream: _caseStream,
         builder: (context, caseSnapshot) {
@@ -125,8 +129,8 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
 
           final theCase = caseSnapshot.data;
           if (theCase == null) {
-            return const Center(
-              child: Text('Case not found', style: AppTextStyles.body),
+            return Center(
+              child: Text(tr('Case not found'), style: AppTextStyles.body),
             );
           }
           final isManager = _isManager(theCase);
@@ -138,7 +142,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
               const SizedBox(height: 20),
               FilledButton.icon(
                 icon: const Icon(Icons.upload_file),
-                label: const Text('Upload Case Document'),
+                label: Text(tr('Upload Case Document')),
                 onPressed: () =>
                     openUploadDocumentSheet(context, caseId: widget.caseId),
               ),
@@ -146,13 +150,13 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.person_add_alt),
-                  label: const Text('Invite Family Member'),
+                  label: Text(tr('Invite Family Member')),
                   onPressed: () => _generateInvite(context),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.flag_outlined),
-                  label: const Text('Log Case Event'),
+                  label: Text(tr('Log Case Event')),
                   onPressed: () =>
                       openCaseEventFormSheet(context, caseId: widget.caseId),
                 ),
@@ -161,11 +165,11 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Hearings', style: AppTextStyles.portalTitle),
+                  Text(tr('Hearings'), style: AppTextStyles.portalTitle),
                   if (isManager)
                     TextButton.icon(
                       icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add'),
+                      label: Text(tr('Add')),
                       onPressed: () =>
                           openHearingFormSheet(context, caseId: widget.caseId),
                     ),
@@ -184,7 +188,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                   }
                   if (hearingsSnapshot.hasError) {
                     return Text(
-                      'Could not load hearings: ${hearingsSnapshot.error}',
+                      tr('Could not load hearings: {error}', {'error': hearingsSnapshot.error}),
                       style: AppTextStyles.cardSubtitle.copyWith(
                         color: AppColors.accentRed,
                       ),
@@ -192,8 +196,8 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                   }
                   final hearings = hearingsSnapshot.data ?? const <Hearing>[];
                   if (hearings.isEmpty) {
-                    return const Text(
-                      'No hearings recorded yet.',
+                    return Text(
+                      tr('No hearings recorded yet.'),
                       style: AppTextStyles.cardSubtitle,
                     );
                   }
@@ -215,7 +219,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                 },
               ),
               const SizedBox(height: 24),
-              const Text('Documents', style: AppTextStyles.portalTitle),
+              Text(tr('Documents'), style: AppTextStyles.portalTitle),
               const SizedBox(height: 12),
               StreamBuilder<List<CaseDocument>>(
                 stream: _documentsStream,
@@ -232,7 +236,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                   // list.
                   if (docsSnapshot.hasError) {
                     return Text(
-                      'Could not load documents: ${docsSnapshot.error}',
+                      tr('Could not load documents: {error}', {'error': docsSnapshot.error}),
                       style: AppTextStyles.cardSubtitle.copyWith(
                         color: AppColors.accentRed,
                       ),
@@ -240,8 +244,8 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                   }
                   final documents = docsSnapshot.data ?? const <CaseDocument>[];
                   if (documents.isEmpty) {
-                    return const Text(
-                      'No documents yet.',
+                    return Text(
+                      tr('No documents yet.'),
                       style: AppTextStyles.cardSubtitle,
                     );
                   }
@@ -283,32 +287,30 @@ class _CaseInfoCard extends StatelessWidget {
                   ),
                 ),
                 StatusBadge(
-                  label: theCase.stageLabel.isEmpty
-                      ? theCase.stage
-                      : theCase.stageLabel,
+                  label: theCase.displayStage,
                   tone: _tone(theCase.stageTone),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              'FIR: ${theCase.firNumber} | ${theCase.court}',
+              tr('FIR: {fir} | {court}', {'fir': theCase.firNumber, 'court': theCase.court}),
               style: AppTextStyles.cardSubtitle,
             ),
             const Divider(height: 28),
-            Text('Advocate', style: AppTextStyles.cardSubtitle),
+            Text(tr('Advocate'), style: AppTextStyles.cardSubtitle),
             const SizedBox(height: 2),
             Text(
               theCase.advocateName.isEmpty
-                  ? 'No advocate attached'
+                  ? tr('No advocate attached')
                   : theCase.advocateName,
               style: AppTextStyles.cardTitle,
             ),
             const SizedBox(height: 12),
             Text(
               theCase.nextHearingDate == null
-                  ? 'No hearing scheduled'
-                  : 'Hearing: ${_dateFormat.format(theCase.nextHearingDate!)}',
+                  ? tr('No hearing scheduled')
+                  : tr('Hearing: {date}', {'date': _dateFormat.format(theCase.nextHearingDate!)}),
               style: AppTextStyles.cardSubtitle,
             ),
           ],
@@ -358,9 +360,9 @@ class _HearingTile extends StatelessWidget {
         title: Text(
           hearing.purpose.isEmpty
               ? (hearing.date == null
-                    ? 'Hearing'
+                    ? tr('Hearing')
                     : _dateFormat.format(hearing.date!))
-              : hearing.purpose,
+              : tr(hearing.purpose),
           style: AppTextStyles.cardTitle,
         ),
         subtitle: Text(
@@ -370,7 +372,7 @@ class _HearingTile extends StatelessWidget {
           ].join(' • '),
           style: AppTextStyles.cardSubtitle,
         ),
-        trailing: StatusBadge(label: hearing.status, tone: _tone),
+        trailing: StatusBadge(label: hearingStatusLabel(hearing.status), tone: _tone),
       ),
     );
   }

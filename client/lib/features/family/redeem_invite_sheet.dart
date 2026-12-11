@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/invite_service.dart';
 import '../../core/theme/app_theme.dart';
 import 'family_strings.dart';
+import '../../core/localization/app_language.dart';
 
 /// Opens the redeem-invite sheet. Returns true if redemption succeeded —
 /// the caller doesn't need the caseId itself, since FamilyHome's
@@ -59,7 +60,7 @@ class _RedeemInviteSheetState extends State<RedeemInviteSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }

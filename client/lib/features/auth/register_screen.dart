@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/user_profile.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/localization/app_language.dart';
+import '../../core/widgets/language_button.dart';
 
 /// Self-service account creation. Deliberately does not sign the caller
 /// in on success (see AuthService.register) — shows a confirmation and
@@ -49,17 +51,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created. Sign in to continue.')),
+        SnackBar(content: Text(tr('Account created. Sign in to continue.'))),
       );
       Navigator.of(context).pop();
     } on AuthServiceException catch (e) {
-      setState(() => _errorMessage = e.message);
+      setState(() => _errorMessage = tr(e.message));
     } catch (_) {
       if (mounted) {
         setState(
           () => _errorMessage =
-              "Can't reach the server right now. It may be switched off "
-              'or restarting — try again in a minute.',
+              tr("Can't reach the server right now. It may be switched off or restarting — try again in a minute."),
         );
       }
     } finally {
@@ -70,7 +71,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create account')),
+      appBar: AppBar(
+        title: Text(tr('Create account')),
+        actions: const [LanguageButton(), SizedBox(width: 8)],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -84,56 +88,56 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 children: [
                   TextFormField(
                     controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Full name'),
+                    decoration: InputDecoration(labelText: tr('Full name')),
                     validator: (value) =>
                         (value == null || value.trim().isEmpty)
-                        ? 'Enter your name'
+                        ? tr('Enter your name')
                         : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email'),
+                    decoration: InputDecoration(labelText: tr('Email')),
                     validator: (value) =>
                         (value == null || value.trim().isEmpty)
-                        ? 'Enter your email'
+                        ? tr('Enter your email')
                         : null,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _passwordController,
                     obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password',
-                      helperText: 'At least 12 characters',
+                    decoration: InputDecoration(
+                      labelText: tr('Password'),
+                      helperText: tr('At least 12 characters'),
                     ),
                     validator: (value) {
                       if (value == null || value.isEmpty) {
-                        return 'Enter a password';
+                        return tr('Enter a password');
                       }
                       if (value.length < 12) {
-                        return 'Must be at least 12 characters';
+                        return tr('Must be at least 12 characters');
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'I am registering as',
+                  Text(
+                    tr('I am registering as'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   SegmentedButton<UserRole>(
-                    segments: const [
+                    segments: [
                       ButtonSegment(
                         value: UserRole.advocate,
-                        label: Text('Advocate'),
+                        label: Text(tr('Advocate')),
                       ),
-                      ButtonSegment(value: UserRole.ngo, label: Text('NGO')),
+                      ButtonSegment(value: UserRole.ngo, label: Text(tr('NGO'))),
                       ButtonSegment(
                         value: UserRole.family,
-                        label: Text('Family'),
+                        label: Text(tr('Family')),
                       ),
                     ],
                     selected: {_role},
@@ -142,9 +146,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Roles here are self-declared. NyayMitra does not verify '
-                    'advocate or NGO status, or confirm anyone\'s professional '
-                    'credentials.',
+                    tr("Roles here are self-declared. NyayMitra does not verify advocate or NGO status, or confirm anyone's professional credentials."),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: Theme.of(context).colorScheme.outline,
                     ),
@@ -167,7 +169,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Create account'),
+                        : Text(tr('Create account')),
                   ),
                 ],
               ),

@@ -1,3 +1,4 @@
+import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -19,9 +20,11 @@ from ...services.v2.case_document_context import (
 )
 from ...services.v2.chat_generation import generate_draft
 from ...services.v2.document_fields import case_facts
+from ...services.translation import BhashiniTranslator, TranslationFailed, get_translator
 from ...services.v2.verification import verify_draft
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # Dates are stored in UTC; families read them as Indian dates (a hearing
 # on 26 Nov is 25 Nov 18:30 UTC). India has no daylight saving, so a
@@ -79,6 +82,20 @@ GREETING_REPLY = (
     "example what the FIR says, which sections apply, or when the next "
     "hearing is. What would you like to know?"
 )
+# Fixed text, so translated here rather than by Bhashini.
+GREETING_REPLY_TRANSLATED = {
+    "hi": (
+        "नमस्ते! मैं आपके मामले के दस्तावेज़ सरल शब्दों में समझा सकता हूँ — "
+        "जैसे एफआईआर में क्या लिखा है, कौन-सी धाराएँ लगी हैं, या अगली सुनवाई कब है। "
+        "आप क्या जानना चाहते हैं?"
+    ),
+    "mr": (
+        "नमस्कार! मी तुमच्या खटल्याची कागदपत्रे सोप्या शब्दांत समजावून सांगू शकतो — "
+        "उदा. एफआयआरमध्ये काय लिहिले आहे, कोणती कलमे लावली आहेत, किंवा पुढील सुनावणी कधी आहे. "
+        "तुम्हाला काय जाणून घ्यायचे आहे?"
+    ),
+}
+_TRANSLATED_LANGUAGES = ("hi", "mr")
 
 # caseId is optional on this endpoint (the chatbot FAB is portal-home-level
 # for Advocate/NGO, with no single case in scope there) — the membership
@@ -94,8 +111,9 @@ _require_optional_case_member = require_case_member_from_body("caseId", optional
 # TODO(retrieval_service): no case-law retrieval yet — that's a
 #     cross-encoder reranker over past judgments, separate from the
 #     case's own documents fetched below.
-# TODO(translation_service): no Bhashini translation yet — replies are
-#     English-only regardless of the caller's preferred language.
+# Translation: the model answers in English (it writes Hindi/Marathi
+#     poorly); for language=hi/mr the checked answer is translated with
+#     Bhashini (app/services/translation.py), English kept alongside.
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -104,9 +122,20 @@ async def chat(
     current_user: CurrentUser = Depends(_require_optional_case_member),
     db: Session = Depends(get_db),
     llm: LLMProvider = Depends(get_llm),
+    translator: BhashiniTranslator | None = Depends(get_translator),
 ) -> ChatResponse:
+    language = payload.language if payload.language in _TRANSLATED_LANGUAGES else "en"
     if _GREETING.match(payload.message):
         # Not a model answer, so nothing to verify — and never "verified".
+        if language != "en":
+            return ChatResponse(
+                text=GREETING_REPLY_TRANSLATED[language],
+                language=language,
+                textEnglish=GREETING_REPLY,
+                verificationStatus="unverified",
+                modelUsed="greeting",
+                latencyMs=0,
+            )
         return ChatResponse(text=GREETING_REPLY, verificationStatus="unverified", modelUsed="greeting", latencyMs=0)
     case_details: dict = {}
     cited_documents: list[CitedDocument] = []
@@ -188,8 +217,24 @@ async def chat(
 
     verdict = verify_draft(draft.text)
 
+    # Everything above (answer checks, citations) ran on the English text;
+    # translation is the last step and only changes how it reads.
+    text, text_english, translation_failed = draft.text, None, False
+    if language != "en":
+        try:
+            if translator is None:
+                raise TranslationFailed("Bhashini is not configured")
+            text = await translator.translate(draft.text, language)
+            text_english = draft.text
+        except TranslationFailed as e:
+            logger.warning("chat translation to %s failed: %s", language, e)
+            translation_failed = True
+
     return ChatResponse(
-        text=draft.text,
+        text=text,
+        language=language if text_english is not None else "en",
+        textEnglish=text_english,
+        translationFailed=translation_failed,
         # verify_draft() always returns verified=False — no
         # document_faithfulness classifier exists to legitimately return
         # anything else (see its own docstring for why that's built in

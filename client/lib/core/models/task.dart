@@ -1,3 +1,5 @@
+import '../localization/app_language.dart';
+
 /// Human-readable category labels, kept separate from the raw taskType
 /// value for the same reason DocTypeLabel is separate from _docTypeToString:
 /// UI copy and storage keys change for different reasons. Falls back to the
@@ -7,11 +9,11 @@ extension TaskTypeLabel on String {
   String get taskCategoryLabel {
     switch (this) {
       case 'translation':
-        return 'Document Help';
+        return tr('Document Help');
       case 'legal_aid_coordination':
-        return 'Legal Aid';
+        return tr('Legal Aid');
       case 'verification_visit':
-        return 'Field Visit';
+        return tr('Field Visit');
       default:
         return this;
     }

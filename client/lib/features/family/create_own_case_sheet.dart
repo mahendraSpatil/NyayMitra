@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/case_service.dart';
 import '../../core/theme/app_theme.dart';
 import 'family_strings.dart';
+import '../../core/localization/app_language.dart';
 
 /// Opens the sheet for a family user with no lawyer to create and own a
 /// case themselves. Returns true if a case was created — FamilyHome's
@@ -55,7 +56,7 @@ class _CreateOwnCaseSheetState extends State<CreateOwnCaseSheet> {
   Future<void> _submit() async {
     final name = _nameController.text.trim();
     if (name.isEmpty || _isSubmitting) {
-      setState(() => _errorText = name.isEmpty ? 'Enter a name.' : null);
+      setState(() => _errorText = name.isEmpty ? tr('Enter a name.') : null);
       return;
     }
 
@@ -72,7 +73,7 @@ class _CreateOwnCaseSheetState extends State<CreateOwnCaseSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }

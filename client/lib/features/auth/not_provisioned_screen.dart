@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/services/auth_service.dart';
+import '../../core/localization/app_language.dart';
 
 /// Shown when a signed-in user's GET /me response carries no recognized
 /// `role` (see RootRouter) — the backend is the source of truth for role
@@ -19,20 +20,19 @@ class NotProvisionedScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Account not provisioned',
+              Text(
+                tr('Account not provisioned'),
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'This account has no assigned role yet. Ask an administrator '
-                'to provision your access.',
+              Text(
+                tr('This account has no assigned role yet. Ask an administrator to provision your access.'),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
               OutlinedButton(
                 onPressed: () => AuthService().signOut(),
-                child: const Text('Sign out'),
+                child: Text(tr('Sign out')),
               ),
             ],
           ),

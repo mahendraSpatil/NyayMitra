@@ -47,6 +47,14 @@ moved tunnel (`tests/test_remote_model.py`).
    `SEED_PASSWORD` (any password for the demo accounts).
 3. **Phones:** `demo\use_cloud_server.ps1 -Url https://nyaymitra.onrender.com`
    (Render shows the exact address).
+4. **Hindi/Marathi chat answers (Bhashini):** register at
+   <https://bhashini.gov.in/ulca/user/register>, verify the email, log in,
+   open **My Profile** and click **Generate** (application name e.g.
+   `nyaymitra`). In Render → nyaymitra → **Environment**, add
+   `BHASHINI_USER_ID`, `BHASHINI_API_KEY` (the generated ulcaApiKey) and, if
+   shown, `BHASHINI_INFERENCE_KEY` (the authorization token). Without them
+   the app still works in Hindi/Marathi; only chat answers stay in English,
+   with a note saying so.
 
 ### Day to day
 

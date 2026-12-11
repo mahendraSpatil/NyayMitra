@@ -1,3 +1,4 @@
+import '../localization/app_language.dart';
 import 'document_field.dart';
 
 enum DocType {
@@ -56,17 +57,17 @@ extension DocTypeLabel on DocType {
   String get label {
     switch (this) {
       case DocType.fir:
-        return 'FIR';
+        return tr('FIR');
       case DocType.chargeSheet:
-        return 'Charge Sheet';
+        return tr('Charge Sheet');
       case DocType.bailApplication:
-        return 'Bail Application';
+        return tr('Bail Application');
       case DocType.bailOrder:
-        return 'Bail Order';
+        return tr('Bail Order');
       case DocType.remandOrder:
-        return 'Remand Order';
+        return tr('Remand Order');
       case DocType.unknown:
-        return 'Document';
+        return tr('Document');
     }
   }
 

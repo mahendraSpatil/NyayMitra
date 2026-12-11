@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/case_document.dart';
 import '../services/document_upload_service.dart';
 import '../theme/app_theme.dart';
+import '../localization/app_language.dart';
 
 const _uploadableDocTypes = [
   DocType.fir,
@@ -35,7 +36,7 @@ class UploadSheetResult {
 /// no text layer (a scan) and unreadable as a PDF at all. The single
 /// entry point both Advocate Console and Family Portal call, so this
 /// outcome messaging exists in exactly one place.
-Future<void> openUploadDocumentSheet(
+Future<UploadSheetResult?> openUploadDocumentSheet(
   BuildContext context, {
   required String caseId,
 }) async {
@@ -48,30 +49,22 @@ Future<void> openUploadDocumentSheet(
     ),
     builder: (_) => UploadDocumentSheet(caseId: caseId),
   );
-  if (result == null || !context.mounted) return;
+  if (result == null || !context.mounted) return null;
 
   final message = switch (result.ocrStatus) {
-    'extracted' => 'Document uploaded.',
-    'ocr_extracted' =>
-      'Uploaded. This is a scan, so the text was read by OCR and may '
-          'contain mistakes — check important numbers and dates against '
-          'the original.',
-    'ocr_low_confidence' =>
-      "Uploaded, but this scan is too unclear to read reliably, so the "
-          "AI won't use it. Try a flatter, brighter, higher-resolution scan.",
-    'no_text_layer' =>
-      "Uploaded, but no readable text was found — this looks like a "
-          "scan, and scan reading isn't available on this server.",
-    _ => "Uploaded, but the file couldn't be read as a PDF.",
+    'extracted' => tr('Document uploaded.'),
+    'ocr_extracted' => tr('Uploaded. This is a scan, so the text was read by OCR and may contain mistakes — check important numbers and dates against the original.'),
+    'ocr_low_confidence' => tr("Uploaded, but this scan is too unclear to read reliably, so the AI won't use it. Try a flatter, brighter, higher-resolution scan."),
+    'no_text_layer' => tr("Uploaded, but no readable text was found — this looks like a scan, and scan reading isn't available on this server."),
+    _ => tr("Uploaded, but the file couldn't be read as a PDF."),
   };
   final review = result.fieldsNeedingReview > 0
-      ? ' ${result.fieldsNeedingReview} date(s)/section(s) need checking '
-          'against the original before the AI will use them — tap '
-          '"facts to check" on the document.'
+      ? ' ${tr('{count} date(s)/section(s) need checking against the original before the AI will use them — tap "facts to check" on the document.', {'count': result.fieldsNeedingReview})}'
       : '';
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text('$message$review')),
   );
+  return result;
 }
 
 /// Upload entry point for a case's documents, shared by the Advocate
@@ -132,7 +125,7 @@ class _UploadDocumentSheetState extends State<UploadDocumentSheet> {
       if (!mounted) return;
       setState(() {
         _isUploading = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }
@@ -150,9 +143,9 @@ class _UploadDocumentSheetState extends State<UploadDocumentSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Upload Case Document', style: AppTextStyles.portalTitle),
+          Text(tr('Upload Case Document'), style: AppTextStyles.portalTitle),
           const SizedBox(height: 16),
-          const Text('Document type', style: AppTextStyles.cardSubtitle),
+          Text(tr('Document type'), style: AppTextStyles.cardSubtitle),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -182,7 +175,7 @@ class _UploadDocumentSheetState extends State<UploadDocumentSheet> {
           OutlinedButton.icon(
             onPressed: _isUploading ? null : _pickFile,
             icon: const Icon(Icons.attach_file),
-            label: Text(_pickedFile == null ? 'Choose PDF' : _pickedFile!.name),
+            label: Text(_pickedFile == null ? tr('Choose PDF') : _pickedFile!.name),
           ),
           const SizedBox(height: 20),
           FilledButton(
@@ -196,7 +189,7 @@ class _UploadDocumentSheetState extends State<UploadDocumentSheet> {
                       color: AppColors.surface,
                     ),
                   )
-                : const Text('Upload'),
+                : Text(tr('Upload')),
           ),
           if (_errorText != null) ...[
             const SizedBox(height: 8),

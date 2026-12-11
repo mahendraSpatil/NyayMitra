@@ -123,7 +123,7 @@ class _WidgetGalleryState extends State<WidgetGallery> {
           const _Section('PortalSignOutButton'),
           const Row(
             children: [
-              PortalSignOutButton(locale: 'en'),
+              PortalSignOutButton(),
               SizedBox(width: 8),
               Text('Shows a confirmation dialog before signing out.', style: AppTextStyles.cardSubtitle),
             ],

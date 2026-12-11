@@ -1,4 +1,6 @@
-enum ChatRole { user, assistant }
+/// [note] is a line from the app itself (a document was added, the case
+/// changed) — never a model claim, so it gets no VerificationTag.
+enum ChatRole { user, assistant, note }
 
 /// Never defaults to verified: an unrecognized or missing value must read
 /// as unverified, per NyayMitra.md's fail-closed rule for anything reaching a
@@ -59,6 +61,14 @@ class ChatMessage {
   final ChatRole role;
   final String text;
   final String? language;
+
+  /// The model's own English answer when [text] is a Bhashini translation
+  /// of it — kept so the reader can compare ("Show English").
+  final String? textEnglish;
+
+  /// The reader asked for Hindi/Marathi but translation failed, so [text]
+  /// is the English answer.
+  final bool translationFailed;
   final VerificationStatus verificationStatus;
   final List<String> citedSections;
   final List<CitedDocument> citedDocuments;
@@ -70,6 +80,8 @@ class ChatMessage {
     this.role = ChatRole.user,
     this.text = '',
     this.language,
+    this.textEnglish,
+    this.translationFailed = false,
     this.verificationStatus = VerificationStatus.unverified,
     this.citedSections = const [],
     this.citedDocuments = const [],

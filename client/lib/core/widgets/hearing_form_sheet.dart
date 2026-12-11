@@ -4,9 +4,10 @@ import 'package:intl/intl.dart';
 import '../models/hearing.dart';
 import '../services/case_service.dart';
 import '../theme/app_theme.dart';
+import '../localization/app_language.dart';
 
 const _statusOptions = ['scheduled', 'completed', 'adjourned', 'cancelled'];
-final _dateFormat = DateFormat('MMM d, yyyy');
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 /// Opens the add/edit sheet for a single hearing. Pass [existing] to edit;
 /// omit it to add a new one. Returns true if the sheet made a change
@@ -76,7 +77,7 @@ class _HearingFormSheetState extends State<HearingFormSheet> {
   Future<void> _submit() async {
     final date = _date;
     if (date == null || _isSubmitting) {
-      setState(() => _errorText = date == null ? 'Choose a hearing date.' : null);
+      setState(() => _errorText = date == null ? tr('Choose a hearing date.') : null);
       return;
     }
 
@@ -112,7 +113,7 @@ class _HearingFormSheetState extends State<HearingFormSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }
@@ -131,7 +132,7 @@ class _HearingFormSheetState extends State<HearingFormSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }
@@ -149,32 +150,32 @@ class _HearingFormSheetState extends State<HearingFormSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_isEditing ? 'Edit Hearing' : 'Add Hearing', style: AppTextStyles.portalTitle),
+          Text(_isEditing ? tr('Edit Hearing') : tr('Add Hearing'), style: AppTextStyles.portalTitle),
           const SizedBox(height: 16),
           OutlinedButton.icon(
             onPressed: _isSubmitting ? null : _pickDate,
             icon: const Icon(Icons.calendar_today),
-            label: Text(_date == null ? 'Choose date' : _dateFormat.format(_date!)),
+            label: Text(_date == null ? tr('Choose date') : _dateFormat.format(_date!)),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _courtController,
             enabled: !_isSubmitting,
-            decoration: const InputDecoration(labelText: 'Court'),
+            decoration: InputDecoration(labelText: tr('Court')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _purposeController,
             enabled: !_isSubmitting,
-            decoration: const InputDecoration(labelText: 'Purpose (e.g. Arguments)'),
+            decoration: InputDecoration(labelText: tr('Purpose (e.g. Arguments)')),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _status,
-            decoration: const InputDecoration(labelText: 'Status'),
+            decoration: InputDecoration(labelText: tr('Status')),
             items: [
               for (final option in _statusOptions)
-                DropdownMenuItem(value: option, child: Text(option)),
+                DropdownMenuItem(value: option, child: Text(hearingStatusLabel(option))),
             ],
             onChanged: _isSubmitting ? null : (value) => setState(() => _status = value!),
           ),
@@ -183,7 +184,7 @@ class _HearingFormSheetState extends State<HearingFormSheet> {
             controller: _notesController,
             enabled: !_isSubmitting,
             maxLines: 2,
-            decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            decoration: InputDecoration(labelText: tr('Notes (optional)')),
           ),
           const SizedBox(height: 20),
           FilledButton(
@@ -194,13 +195,13 @@ class _HearingFormSheetState extends State<HearingFormSheet> {
                     width: 18,
                     child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.surface),
                   )
-                : Text(_isEditing ? 'Save Changes' : 'Add Hearing'),
+                : Text(_isEditing ? tr('Save Changes') : tr('Add Hearing')),
           ),
           if (_isEditing) ...[
             const SizedBox(height: 8),
             TextButton(
               onPressed: _isSubmitting ? null : _delete,
-              child: const Text('Remove Hearing', style: TextStyle(color: AppColors.danger)),
+              child: Text(tr('Remove Hearing'), style: const TextStyle(color: AppColors.danger)),
             ),
           ],
           if (_errorText != null) ...[

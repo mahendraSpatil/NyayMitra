@@ -23,12 +23,10 @@ import '../theme/app_theme.dart';
 /// always builds a fresh State rather than reusing one holding a
 /// previous session's data.
 class PortalSignOutButton extends StatelessWidget {
-  const PortalSignOutButton({super.key, required this.locale});
-
-  final String locale;
+  const PortalSignOutButton({super.key});
 
   Future<void> _confirmAndSignOut(BuildContext context) async {
-    final strings = PortalStrings(locale);
+    final strings = const PortalStrings();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -55,7 +53,7 @@ class PortalSignOutButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       icon: const Icon(Icons.logout, color: AppColors.ink),
-      tooltip: PortalStrings(locale).signOutTooltip,
+      tooltip: const PortalStrings().signOutTooltip,
       onPressed: () => _confirmAndSignOut(context),
     );
   }

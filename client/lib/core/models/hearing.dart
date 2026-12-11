@@ -1,3 +1,5 @@
+import '../localization/app_language.dart';
+
 /// One hearing on a case. Read-only from the client's perspective —
 /// mutation is backend-mediated via CaseService, which also recomputes
 /// the parent case's nextHearingDate.
@@ -31,5 +33,21 @@ class Hearing {
       status: json['status'] as String? ?? 'scheduled',
       notes: json['notes'] as String? ?? '',
     );
+  }
+}
+
+/// The hearing status as shown to people; the stored value stays English.
+String hearingStatusLabel(String status) {
+  switch (status) {
+    case 'scheduled':
+      return tr('Scheduled');
+    case 'completed':
+      return tr('Completed');
+    case 'adjourned':
+      return tr('Adjourned');
+    case 'cancelled':
+      return tr('Cancelled');
+    default:
+      return status;
   }
 }

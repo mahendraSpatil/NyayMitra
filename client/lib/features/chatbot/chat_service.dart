@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../../core/models/chat_message.dart' show CitedDocument, SkippedDocument;
 import '../../core/services/api_client.dart';
+import '../../core/localization/app_language.dart';
 
 /// One assistant reply from POST /chat, or the outcome of a failed call.
 class ChatReply {
@@ -13,9 +14,21 @@ class ChatReply {
     this.citedDocuments = const [],
     this.skippedDocuments = const [],
     this.fieldsPendingReview = 0,
+    this.language = 'en',
+    this.textEnglish,
+    this.translationFailed = false,
   });
 
   final String text;
+
+  /// The language [text] is in ('en', 'hi' or 'mr').
+  final String language;
+
+  /// The model's English answer, when [text] is its translation.
+  final String? textEnglish;
+
+  /// A Hindi/Marathi answer was asked for but could not be translated.
+  final bool translationFailed;
   final bool verified;
   final List<String> citedSections;
   final List<CitedDocument> citedDocuments;
@@ -37,16 +50,23 @@ class ChatService {
   /// [caseId] is optional: the chatbot FAB is still portal-home-level for
   /// Advocate/NGO (no single "current case" there), so only callers that
   /// do have one unambiguous case in scope (Family Portal) pass it.
-  Future<ChatReply> sendMessage(String message, {String? caseId}) async {
+  ///
+  /// [language] is the app's language; for 'hi'/'mr' the server
+  /// translates the model's English answer with Bhashini.
+  Future<ChatReply> sendMessage(
+    String message, {
+    String? caseId,
+    String language = 'en',
+  }) async {
     final response = await _apiClient
         .post(
           '/chat',
-          body: {'message': message, 'caseId': ?caseId},
+          body: {'message': message, 'caseId': ?caseId, 'language': language},
         )
         .timeout(
           _requestTimeout,
           onTimeout: () => throw ChatHttpException(
-            'Chat request took too long and was cancelled.',
+            tr('Chat request took too long and was cancelled.'),
           ),
         );
 
@@ -62,7 +82,7 @@ class ChatService {
       // The tunnel / proxy gave up waiting (Cloudflare stops at ~100 s)
       // while the model was still writing — not a crash.
       throw ChatHttpException(
-        'The AI took too long to answer this time. Try a shorter question.',
+        tr('The AI took too long to answer this time. Try a shorter question.'),
       );
     }
     if (response.statusCode != 200) {
@@ -86,6 +106,9 @@ class ChatService {
               .map((e) => SkippedDocument.fromMap(e as Map<String, dynamic>))
               .toList(),
       fieldsPendingReview: json['fieldsPendingReview'] as int? ?? 0,
+      language: json['language'] as String? ?? 'en',
+      textEnglish: json['textEnglish'] as String?,
+      translationFailed: json['translationFailed'] as bool? ?? false,
     );
   }
 }
@@ -104,5 +127,5 @@ class ChatHttpException implements Exception {
 class ChatUnavailableException implements Exception {
   @override
   String toString() =>
-      'NyayMitra AI is starting up or offline. Please try again in a minute.';
+      tr('NyayMitra AI is starting up or offline. Please try again in a minute.');
 }

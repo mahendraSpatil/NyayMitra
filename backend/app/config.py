@@ -59,6 +59,15 @@ class Settings:
     # the key its llama-server was started with (--api-key).
     llm_discovery_url = os.environ.get("LLM_DISCOVERY_URL", "")
     llm_api_key = os.environ.get("LLM_API_KEY", "")
+    # Bhashini (app/services/translation.py): translates chat answers into
+    # Hindi/Marathi. From bhashini.gov.in -> ULCA -> My Profile: the User ID
+    # and generated API key, and/or the inference (authorization) key.
+    # With none set, Hindi/Marathi answers come back in English, flagged.
+    bhashini_user_id = os.environ.get("BHASHINI_USER_ID", "")
+    bhashini_api_key = os.environ.get("BHASHINI_API_KEY", "")
+    bhashini_inference_key = os.environ.get("BHASHINI_INFERENCE_KEY", "")
+    bhashini_pipeline_id = os.environ.get("BHASHINI_PIPELINE_ID", "64392f96daac500b55c543cd")
+    translation_timeout_s = float(os.environ.get("TRANSLATION_TIMEOUT_S", "20"))
     llm_model_name = os.environ.get("LLM_MODEL_NAME", "nyaymitra-demo")
     llm_timeout_s = float(os.environ.get("LLM_TIMEOUT_S", "120"))
     llm_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "400"))

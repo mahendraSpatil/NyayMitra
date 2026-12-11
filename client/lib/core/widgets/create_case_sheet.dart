@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/case_service.dart';
 import '../theme/app_theme.dart';
+import '../localization/app_language.dart';
 
 /// Opens the case-creation sheet and, once it closes after a completed
 /// (not cancelled) submission, returns the new caseId — the caller
@@ -46,7 +47,7 @@ class _CreateCaseSheetState extends State<CreateCaseSheet> {
   Future<void> _submit() async {
     final undertrialName = _undertrialController.text.trim();
     if (undertrialName.isEmpty || _isSubmitting) {
-      setState(() => _errorText = undertrialName.isEmpty ? 'Enter a name.' : null);
+      setState(() => _errorText = undertrialName.isEmpty ? tr('Enter a name.') : null);
       return;
     }
 
@@ -67,7 +68,7 @@ class _CreateCaseSheetState extends State<CreateCaseSheet> {
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _errorText = '$e';
+        _errorText = tr('$e');
       });
     }
   }
@@ -85,24 +86,24 @@ class _CreateCaseSheetState extends State<CreateCaseSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('New Case', style: AppTextStyles.portalTitle),
+          Text(tr('New Case'), style: AppTextStyles.portalTitle),
           const SizedBox(height: 16),
           TextField(
             controller: _undertrialController,
             enabled: !_isSubmitting,
-            decoration: const InputDecoration(labelText: 'Undertrial name'),
+            decoration: InputDecoration(labelText: tr('Undertrial name')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _firNumberController,
             enabled: !_isSubmitting,
-            decoration: const InputDecoration(labelText: 'FIR number (if known)'),
+            decoration: InputDecoration(labelText: tr('FIR number (if known)')),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _courtController,
             enabled: !_isSubmitting,
-            decoration: const InputDecoration(labelText: 'Court (if known)'),
+            decoration: InputDecoration(labelText: tr('Court (if known)')),
           ),
           const SizedBox(height: 20),
           FilledButton(
@@ -113,7 +114,7 @@ class _CreateCaseSheetState extends State<CreateCaseSheet> {
                     width: 18,
                     child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.surface),
                   )
-                : const Text('Create Case'),
+                : Text(tr('Create Case')),
           ),
           if (_errorText != null) ...[
             const SizedBox(height: 8),

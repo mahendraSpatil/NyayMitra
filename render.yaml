@@ -43,6 +43,15 @@ services:
         sync: false
       - key: SEED_PASSWORD      # password for the demo accounts (not the one in the repo)
         sync: false
+      # Hindi/Marathi chat answers (app/services/translation.py). From
+      # bhashini.gov.in -> ULCA -> My Profile. Added after the Blueprint was
+      # created, so set them in the dashboard: nyaymitra -> Environment.
+      - key: BHASHINI_USER_ID
+        sync: false
+      - key: BHASHINI_API_KEY
+        sync: false
+      - key: BHASHINI_INFERENCE_KEY
+        sync: false
       - key: LLM_PROVIDER
         value: local
       - key: LLM_DISCOVERY_URL

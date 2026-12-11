@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../localization/app_language.dart';
 
 /// Renders beneath every assistant chat message. Not built on StatusBadge:
 /// that widget's pill sizing assumes short 1-3 word labels, and this is a
@@ -19,13 +20,13 @@ class VerificationTag extends StatelessWidget {
             Icons.check_circle,
             AppColors.success,
             AppColors.successBg,
-            'Verified against ${citedSections.isEmpty ? "cited section" : citedSections.join(", ")}',
+            tr('Verified against {sections}', {'sections': citedSections.isEmpty ? tr('cited section') : citedSections.join(', ')}),
           )
         : (
             Icons.error_outline,
             AppColors.danger,
             AppColors.dangerBg,
-            "Couldn't verify against your document — ask your lawyer",
+            tr("Couldn't verify against your document — ask your lawyer"),
           );
 
     return Container(

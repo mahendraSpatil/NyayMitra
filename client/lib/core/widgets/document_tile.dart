@@ -7,8 +7,9 @@ import '../services/document_view_service.dart';
 import '../theme/app_theme.dart';
 import 'document_fields_sheet.dart';
 import 'status_badge.dart';
+import '../localization/app_language.dart';
 
-final _dateFormat = DateFormat('MMM d, yyyy');
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 /// One document row — shared by the Advocate/NGO case detail screen and
 /// the Family Portal's document list (the same case document, the same
@@ -50,8 +51,8 @@ class _DocumentTileState extends State<DocumentTile> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not open document: $e'),
-          action: SnackBarAction(label: 'Retry', onPressed: _open),
+          content: Text(tr('Could not open document: {error}', {'error': tr('$e')})),
+          action: SnackBarAction(label: tr('Retry'), onPressed: _open),
         ),
       );
     } finally {
@@ -79,30 +80,30 @@ class _DocumentTileState extends State<DocumentTile> {
   String get _extractionLabel {
     switch (widget.document.ocrStatus) {
       case 'extracted':
-        return 'Extracted';
+        return tr('Extracted');
       // Honest wording: OCR is probabilistic, so a scan is never labelled
       // "Extracted" the way a PDF's own text layer is.
       case 'ocr_extracted':
-        return 'Scanned — text may be unreliable';
+        return tr('Scanned — text may be unreliable');
       case 'ocr_low_confidence':
-        return 'Scan unclear — not used by AI';
+        return tr('Scan unclear — not used by AI');
       case 'no_text_layer':
-        return 'No Text Layer';
+        return tr('No Text Layer');
       case 'failed':
-        return 'Extraction Failed';
+        return tr('Extraction Failed');
       default:
-        return 'Processing';
+        return tr('Processing');
     }
   }
 
   String _factsSummary(CaseDocument document) {
     final parts = <String>[
       if (document.fieldsNeedingReview > 0)
-        '${document.fieldsNeedingReview} fact(s) to check',
+        tr('{count} fact(s) to check', {'count': document.fieldsNeedingReview}),
       if (document.missingFacts.isNotEmpty)
-        '${document.missingFacts.length} not found',
+        tr('{count} not found', {'count': document.missingFacts.length}),
     ];
-    if (parts.isEmpty) return 'Key facts (${document.fields.length}) →';
+    if (parts.isEmpty) return tr('Key facts ({count}) →', {'count': document.fields.length});
     return '${parts.join(' · ')} →';
   }
 
@@ -127,7 +128,7 @@ class _DocumentTileState extends State<DocumentTile> {
           children: [
             Text(
               document.uploadedAt == null
-                  ? 'Upload pending'
+                  ? tr('Upload pending')
                   : _dateFormat.format(document.uploadedAt!),
               style: AppTextStyles.cardSubtitle,
             ),

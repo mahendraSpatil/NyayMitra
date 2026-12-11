@@ -13,9 +13,12 @@ import '../../core/widgets/stat_card.dart';
 import '../../core/widgets/status_badge.dart';
 import '../chatbot/chat_sheet.dart';
 import 'ngo_case_list_screen.dart';
+import '../../core/localization/app_language.dart';
+import '../../core/widgets/language_button.dart';
 
-const _filterLabels = ['All', 'High Priority', 'Visit Needed', 'Documents'];
-final _dateFormat = DateFormat('MMM d, yyyy');
+List<String> get _filterLabels =>
+    [tr('All'), tr('High Priority'), tr('Visit Needed'), tr('Documents')];
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 class NgoHome extends StatefulWidget {
   const NgoHome({super.key});
@@ -58,7 +61,8 @@ class _NgoHomeState extends State<NgoHome> {
           .where(
             (t) =>
                 t.description.toLowerCase().contains(_query) ||
-                t.taskType.taskCategoryLabel.toLowerCase().contains(_query),
+                t.taskType.taskCategoryLabel.toLowerCase().contains(_query) ||
+                tr(t.description).toLowerCase().contains(_query),
           )
           .toList();
     }
@@ -81,7 +85,7 @@ class _NgoHomeState extends State<NgoHome> {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not mark task complete: $e')),
+        SnackBar(content: Text(tr('Could not mark task complete: {error}', {'error': e}))),
       );
     }
   }
@@ -90,13 +94,13 @@ class _NgoHomeState extends State<NgoHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('NGO Portal', style: AppTextStyles.portalTitle),
+            Text(tr('NGO Portal'), style: AppTextStyles.portalTitle),
             Text(
-              'Undertrial Support & Legal Aid',
+              tr('Undertrial Support & Legal Aid'),
               style: AppTextStyles.portalSubtitle,
             ),
           ],
@@ -104,14 +108,15 @@ class _NgoHomeState extends State<NgoHome> {
         actions: [
           IconButton(
             icon: const Icon(Icons.gavel, color: AppColors.ink),
-            tooltip: 'My Cases',
+            tooltip: tr('My Cases'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const NgoCaseListScreen()),
             ),
           ),
           const Icon(Icons.notifications_none, color: AppColors.ink),
           const SizedBox(width: 8),
-          const PortalSignOutButton(locale: 'en'),
+          const LanguageButton(),
+          const PortalSignOutButton(),
         ],
       ),
       floatingActionButton: NyayMitraFab(
@@ -126,7 +131,7 @@ class _NgoHomeState extends State<NgoHome> {
           if (snapshot.hasError) {
             return Center(
               child: Text(
-                'Could not load tasks: ${snapshot.error}',
+                tr('Could not load tasks: {error}', {'error': snapshot.error}),
                 style: AppTextStyles.body,
               ),
             );
@@ -152,7 +157,7 @@ class _NgoHomeState extends State<NgoHome> {
                       icon: Icons.groups_outlined,
                       accentColor: AppColors.ink,
                       value: '$assignedCases',
-                      caption: 'Assigned Cases',
+                      caption: tr('Assigned Cases'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -161,7 +166,7 @@ class _NgoHomeState extends State<NgoHome> {
                       icon: Icons.directions_walk,
                       accentColor: AppColors.accentRed,
                       value: '$fieldVisitsDue',
-                      caption: 'Field Visits Due',
+                      caption: tr('Field Visits Due'),
                     ),
                   ),
                 ],
@@ -169,7 +174,7 @@ class _NgoHomeState extends State<NgoHome> {
               const SizedBox(height: 20),
               PortalSearchField(
                 controller: _searchController,
-                hintText: 'Search by undertrial, task, or location…',
+                hintText: tr('Search by undertrial, task, or location…'),
               ),
               const SizedBox(height: 16),
               FilterChipRow(
@@ -181,12 +186,12 @@ class _NgoHomeState extends State<NgoHome> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Pending Field & Legal Tasks',
+                  Text(
+                    tr('Pending Field & Legal Tasks'),
                     style: AppTextStyles.portalTitle,
                   ),
                   Text(
-                    '$highPriorityCount High Priority',
+                    tr('{count} High Priority', {'count': highPriorityCount}),
                     style: AppTextStyles.cardSubtitle.copyWith(
                       color: AppColors.accentRed,
                     ),
@@ -195,10 +200,10 @@ class _NgoHomeState extends State<NgoHome> {
               ),
               const SizedBox(height: 12),
               if (visible.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'No tasks match.',
+                    tr('No tasks match.'),
                     style: AppTextStyles.cardSubtitle,
                   ),
                 )
@@ -261,8 +266,20 @@ class _TaskListItem extends StatelessWidget {
   }
 
   String get _priorityLabel {
-    if (task.priority.isEmpty) return '—';
-    return task.priority[0].toUpperCase() + task.priority.substring(1);
+    switch (task.priority) {
+      case '':
+        return '—';
+      case 'high':
+        return tr('High');
+      case 'medium':
+        return tr('Medium');
+      case 'low':
+        return tr('Low');
+      case 'scheduled':
+        return tr('Scheduled');
+      default:
+        return task.priority[0].toUpperCase() + task.priority.substring(1);
+    }
   }
 
   @override
@@ -293,7 +310,7 @@ class _TaskListItem extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(task.description, style: AppTextStyles.cardTitle),
+                      Text(tr(task.description), style: AppTextStyles.cardTitle),
                       const SizedBox(height: 2),
                       Text(
                         task.taskType.taskCategoryLabel,
@@ -318,8 +335,8 @@ class _TaskListItem extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     task.completedAt == null
-                        ? 'Completed'
-                        : 'Completed ${_dateFormat.format(task.completedAt!)}',
+                        ? tr('Completed')
+                        : tr('Completed {date}', {'date': _dateFormat.format(task.completedAt!)}),
                     style: AppTextStyles.cardSubtitle,
                   ),
                 ],
@@ -335,8 +352,8 @@ class _TaskListItem extends StatelessWidget {
                       color: AppColors.inkMuted,
                     ),
                     const SizedBox(width: 8),
-                    const Text(
-                      'Mark Complete',
+                    Text(
+                      tr('Mark Complete'),
                       style: AppTextStyles.cardSubtitle,
                     ),
                     const Spacer(),

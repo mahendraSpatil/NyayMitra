@@ -4,6 +4,10 @@ from pydantic import BaseModel, Field
 class ChatRequest(BaseModel):
     message: str
     caseId: str | None = None
+    # The app's language. 'hi'/'mr': the model still answers in English and
+    # the answer is translated with Bhashini (app/services/translation.py).
+    # Anything else is treated as English.
+    language: str = "en"
 
 
 class CitedDocument(BaseModel):
@@ -41,3 +45,10 @@ class ChatResponse(BaseModel):
     # will want per-response latency for.
     modelUsed: str | None = None
     latencyMs: int | None = None
+    # The language `text` is in. When it was translated, textEnglish is the
+    # model's own English answer (what the checks above ran on).
+    language: str = "en"
+    textEnglish: str | None = None
+    # Hindi/Marathi was asked for but translation failed (or Bhashini isn't
+    # set up), so `text` is English. Never silently swapped.
+    translationFailed: bool = False

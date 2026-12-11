@@ -1,3 +1,5 @@
+import '../localization/app_language.dart';
+
 /// A non-hearing Case Timeline milestone (charge sheet filed, bail
 /// application submitted, ...) — the other half of the merged timeline
 /// alongside Hearing. Read-only from the client's perspective; mutation
@@ -42,15 +44,15 @@ extension CaseEventTypeLabel on String {
   String get eventTypeLabel {
     switch (this) {
       case 'charge_sheet_filed':
-        return 'Charge Sheet Filed';
+        return tr('Charge Sheet Filed');
       case 'bail_application_submitted':
-        return 'Bail Application Submitted';
+        return tr('Bail Application Submitted');
       case 'bail_order_issued':
-        return 'Bail Order Issued';
+        return tr('Bail Order Issued');
       case 'remand_extended':
-        return 'Remand Extended';
+        return tr('Remand Extended');
       case 'other':
-        return 'Other';
+        return tr('Other');
       default:
         return this;
     }

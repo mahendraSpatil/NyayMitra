@@ -1,3 +1,5 @@
+import '../localization/app_language.dart';
+
 /// Matches the tones StatusBadge renders (Phase 3): info/warning/success.
 enum CaseStageTone { info, warning, success }
 
@@ -58,6 +60,10 @@ class Case {
   final String? ownerType;
   final String stage;
   final String stageLabel;
+
+  /// The stage as shown to people, in the app's language. The server's
+  /// label is English (e.g. "Bail Stage"); tr() translates the known ones.
+  String get displayStage => tr(stageLabel.isEmpty ? stage : stageLabel);
   final CaseStageTone stageTone;
   final DateTime? nextHearingDate;
   final int documentCount;

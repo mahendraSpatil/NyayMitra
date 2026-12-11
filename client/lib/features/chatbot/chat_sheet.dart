@@ -1,19 +1,27 @@
-import 'package:file_picker/file_picker.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../../core/models/case.dart';
 import '../../core/models/case_document.dart';
 import '../../core/models/chat_message.dart';
+import '../../core/services/api_client.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/upload_document_sheet.dart';
 import '../../core/widgets/verification_tag.dart';
 import 'chat_service.dart';
+import '../../core/localization/app_language.dart';
+import '../../core/widgets/language_button.dart';
 
 /// Opens the AI Legal Assistant sheet, reachable via NyayMitraFab on every
 /// portal. A DraggableScrollableSheet, not a fixed-height dialog, so it can
 /// be dragged to expand/collapse like the reference design.
 ///
-/// [caseId] is optional: the FAB is still portal-home-level for Advocate/
-/// NGO (no single "current case" there, unchanged from Phase 7), so only
-/// Family Portal — which always has exactly one case — passes one.
+/// [caseId] is optional. Family Portal always has exactly one case and
+/// passes it. Advocate/NGO portals have no single "current case", so the
+/// sheet lets them pick which of their cases the questions are about (or
+/// none, for a general question) — without a case the model sees no
+/// documents at all.
 Future<void> showChatSheet(BuildContext context, {String? caseId}) {
   return showModalBottomSheet(
     context: context,
@@ -46,8 +54,21 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
   final _messages = <ChatMessage>[];
 
   bool _isSending = false;
-  PlatformFile? _attachedFile;
   String? _errorText;
+
+  /// The case the questions are about. Fixed for the Family Portal; chosen
+  /// from [_cases] for Advocate/NGO. Null = a general question.
+  String? _caseId;
+  List<Case>? _cases;
+
+  bool get _canPickCase => widget.caseId == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _caseId = widget.caseId;
+    if (_canPickCase) _loadCases();
+  }
 
   @override
   void dispose() {
@@ -55,13 +76,81 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
     super.dispose();
   }
 
-  Future<void> _pickAttachment() async {
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
+  Future<void> _loadCases() async {
+    try {
+      // GET /cases already scopes to "cases I'm a member of" for any role.
+      // A plain REST call: CaseDataService's streams only fetch after a
+      // WebSocket connects, which this one-shot list doesn't need.
+      final response = await ApiClient.instance
+          .get('/cases')
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw Exception('cases ${response.statusCode}');
+      final cases = (jsonDecode(response.body) as List<dynamic>)
+          .map((e) => Case.fromApi(e as Map<String, dynamic>))
+          .toList();
+      if (!mounted) return;
+      setState(() => _cases = cases);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _cases = const []);
+    }
+  }
+
+  String _caseLabel(Case c) {
+    final name = c.undertrialName.isEmpty ? tr('Unnamed case') : c.undertrialName;
+    return c.firNumber.isEmpty ? name : '$name · FIR ${c.firNumber}';
+  }
+
+  void _addNote(String text) {
+    _messages.add(
+      ChatMessage(
+        id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+        role: ChatRole.note,
+        text: text,
+      ),
     );
-    if (result.isEmpty) return;
-    setState(() => _attachedFile = result.single);
+  }
+
+  void _onCaseChanged(String? caseId) {
+    if (caseId == _caseId) return;
+    final label = caseId == null
+        ? tr('General question — no case documents will be used.')
+        : tr('Now asking about {case}.', {'case': _caseLabel(_cases!.firstWhere((c) => c.id == caseId))});
+    setState(() {
+      _caseId = caseId;
+      _errorText = null;
+      _addNote(label);
+    });
+    _scrollToBottom();
+  }
+
+  /// The paperclip: add a PDF to the case being discussed, using the same
+  /// signed-upload + OCR + facts-to-check flow as the case screens, then
+  /// tell the user in the chat whether the AI can use it.
+  Future<void> _pickAttachment() async {
+    final caseId = _caseId;
+    if (caseId == null) {
+      setState(() {
+        _errorText = tr('Choose a case above first, then attach a document to it.');
+      });
+      return;
+    }
+    final result = await openUploadDocumentSheet(context, caseId: caseId);
+    if (result == null || !mounted) return;
+
+    final readable =
+        result.ocrStatus == 'extracted' || result.ocrStatus == 'ocr_extracted';
+    final text = readable
+        ? tr('Document added to this case. You can now ask about it.') +
+            (result.fieldsNeedingReview > 0
+                ? ' ${tr('{count} date(s)/section(s) from the scan still need checking before the AI will use them.', {'count': result.fieldsNeedingReview})}'
+                : '')
+        : tr("Document uploaded, but the AI can't read it yet, so it won't use it for answers.");
+    setState(() {
+      _errorText = null;
+      _addNote(text);
+    });
+    _scrollToBottom();
   }
 
   Future<void> _send() async {
@@ -77,14 +166,17 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
         ),
       );
       _inputController.clear();
-      _attachedFile = null;
       _isSending = true;
       _errorText = null;
     });
     _scrollToBottom();
 
     try {
-      final reply = await _chatService.sendMessage(text, caseId: widget.caseId);
+      final reply = await _chatService.sendMessage(
+        text,
+        caseId: _caseId,
+        language: AppLanguage.instance.value,
+      );
       if (!mounted) return;
       setState(() {
         _messages.add(
@@ -92,6 +184,9 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
             id: 'local-${DateTime.now().microsecondsSinceEpoch}',
             role: ChatRole.assistant,
             text: reply.text,
+            language: reply.language,
+            textEnglish: reply.textEnglish,
+            translationFailed: reply.translationFailed,
             citedDocuments: reply.citedDocuments,
             skippedDocuments: reply.skippedDocuments,
             fieldsPendingReview: reply.fieldsPendingReview,
@@ -113,7 +208,7 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
       if (!mounted) return;
       setState(() {
         _isSending = false;
-        _errorText = "Couldn't reach the assistant. Please try again.";
+        _errorText = tr("Couldn't reach the assistant. Please try again.");
       });
     }
     _scrollToBottom();
@@ -140,6 +235,13 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
       child: Column(
         children: [
           _Header(onClose: () => Navigator.of(context).pop()),
+          if (_canPickCase)
+            _CasePicker(
+              cases: _cases,
+              selectedCaseId: _caseId,
+              labelFor: _caseLabel,
+              onChanged: _isSending ? null : _onCaseChanged,
+            ),
           const Divider(height: 1),
           Expanded(
             child: ListView(
@@ -154,17 +256,6 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
               ],
             ),
           ),
-          if (_attachedFile != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Chip(
-                  label: Text(_attachedFile!.name),
-                  onDeleted: () => setState(() => _attachedFile = null),
-                ),
-              ),
-            ),
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -174,14 +265,15 @@ class _ChatSheetBodyState extends State<_ChatSheetBody> {
                     Icons.attach_file,
                     color: AppColors.inkMuted,
                   ),
-                  onPressed: _pickAttachment,
+                  tooltip: tr('Add a document to this case'),
+                  onPressed: _isSending ? null : _pickAttachment,
                 ),
                 Expanded(
                   child: TextField(
                     controller: _inputController,
                     style: AppTextStyles.body,
-                    decoration: const InputDecoration(
-                      hintText: 'Ask in plain language…',
+                    decoration: InputDecoration(
+                      hintText: tr('Ask in plain language…'),
                     ),
                     onSubmitted: (_) => _send(),
                   ),
@@ -218,12 +310,75 @@ class _Header extends StatelessWidget {
         children: [
           const Icon(Icons.balance, color: AppColors.ink, size: 20),
           const SizedBox(width: 8),
-          const Expanded(
-            child: Text('AI Legal Assistant', style: AppTextStyles.portalTitle),
+          Expanded(
+            child: Text(tr('AI Legal Assistant'), style: AppTextStyles.portalTitle),
           ),
+          const LanguageButton(),
           IconButton(
             icon: const Icon(Icons.close, color: AppColors.inkMuted),
             onPressed: onClose,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Ask about: [case ▼]" — Advocate/NGO only. Defaults to a general
+/// question so an answer is never silently grounded in the wrong case.
+class _CasePicker extends StatelessWidget {
+  const _CasePicker({
+    required this.cases,
+    required this.selectedCaseId,
+    required this.labelFor,
+    required this.onChanged,
+  });
+
+  final List<Case>? cases;
+  final String? selectedCaseId;
+  final String Function(Case) labelFor;
+  final ValueChanged<String?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final loaded = cases;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          Text(tr('Ask about:'), style: AppTextStyles.cardSubtitle),
+          const SizedBox(width: 10),
+          Expanded(
+            child: loaded == null
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      height: 14,
+                      width: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : DropdownButton<String?>(
+                    isExpanded: true,
+                    value: selectedCaseId,
+                    underline: const SizedBox.shrink(),
+                    style: AppTextStyles.body,
+                    items: [
+                      DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text(tr('General question (no case)')),
+                      ),
+                      for (final c in loaded)
+                        DropdownMenuItem<String?>(
+                          value: c.id,
+                          child: Text(
+                            labelFor(c),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: onChanged,
+                  ),
           ),
         ],
       ),
@@ -239,25 +394,45 @@ class _AssistantGreeting extends StatelessWidget {
     // Static UI copy, not a ChatMessage: it's not a claim from the
     // backend, so it gets no VerificationTag — attaching one would
     // wrongly imply this canned greeting needs verification.
-    return const Align(
+    return Align(
       alignment: Alignment.centerLeft,
       child: _Bubble(
-        text:
-            'Namaste! I am NyayMitra AI. You can ask questions or upload a legal '
-            'document for me to analyze.',
+        text: tr('Namaste! I am NyayMitra AI. You can ask questions or upload a legal document for me to analyze.'),
         isUser: false,
       ),
     );
   }
 }
 
-class _MessageBubble extends StatelessWidget {
+class _MessageBubble extends StatefulWidget {
   const _MessageBubble({required this.message});
 
   final ChatMessage message;
 
   @override
+  State<_MessageBubble> createState() => _MessageBubbleState();
+}
+
+class _MessageBubbleState extends State<_MessageBubble> {
+  /// Showing the model's own English answer instead of its translation.
+  bool _showEnglish = false;
+
+  @override
   Widget build(BuildContext context) {
+    final message = widget.message;
+    if (message.role == ChatRole.note) {
+      // An app message, not a model claim: no bubble, no verification tag.
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Center(
+          child: Text(
+            message.text,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.cardSubtitle,
+          ),
+        ),
+      );
+    }
     final isUser = message.role == ChatRole.user;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -268,8 +443,36 @@ class _MessageBubble extends StatelessWidget {
         children: [
           Align(
             alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-            child: _Bubble(text: message.text, isUser: isUser),
+            child: _Bubble(
+              text: _showEnglish && message.textEnglish != null
+                  ? message.textEnglish!
+                  : message.text,
+              isUser: isUser,
+            ),
           ),
+          if (!isUser && message.textEnglish != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () => setState(() => _showEnglish = !_showEnglish),
+              child: Text(
+                _showEnglish
+                    ? tr('Show translation')
+                    : tr('Translated by Bhashini · Show English'),
+                style: AppTextStyles.cardSubtitle,
+              ),
+            ),
+          if (!isUser && message.translationFailed)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                tr("Couldn't translate this answer right now, so it is in English."),
+                style: AppTextStyles.cardSubtitle,
+              ),
+            ),
           if (!isUser) ...[
             const SizedBox(height: 6),
             VerificationTag(
@@ -280,28 +483,26 @@ class _MessageBubble extends StatelessWidget {
             if (message.citedDocuments.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
-                'Referenced: ${message.citedDocuments.map((d) => docTypeFromApiValue(d.docType).label + (d.isScanned ? " (scanned)" : "")).join(", ")}',
+                tr('Referenced: {documents}', {'documents': message.citedDocuments.map((d) => docTypeFromApiValue(d.docType).label + (d.isScanned ? ' ${tr('(scanned)')}' : '')).join(', ')}),
                 style: AppTextStyles.cardSubtitle,
               ),
               if (message.citedDocuments.any((d) => d.isScanned))
                 Text(
-                  'Scanned text can contain misread numbers or dates — check the original.',
+                  tr('Scanned text can contain misread numbers or dates — check the original.'),
                   style: AppTextStyles.cardSubtitle,
                 ),
             ],
             if (message.skippedDocuments.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
-                "Not used (scan too unclear to read reliably): ${message.skippedDocuments.map((d) => docTypeFromApiValue(d.docType).label).join(", ")}. Ask your lawyer, or upload a clearer scan.",
+                tr('Not used (scan too unclear to read reliably): {documents}. Ask your lawyer, or upload a clearer scan.', {'documents': message.skippedDocuments.map((d) => docTypeFromApiValue(d.docType).label).join(', ')}),
                 style: AppTextStyles.cardSubtitle,
               ),
             ],
             if (message.fieldsPendingReview > 0) ...[
               const SizedBox(height: 4),
               Text(
-                '${message.fieldsPendingReview} date(s)/section(s) from scanned '
-                'documents are not confirmed yet, so the AI could not use them. '
-                'They can be checked under the document\'s "facts to check".',
+                tr('{count} date(s)/section(s) from scanned documents are not confirmed yet, so the AI could not use them. They can be checked under the document\'s "facts to check".', {'count': message.fieldsPendingReview}),
                 style: AppTextStyles.cardSubtitle,
               ),
             ],
@@ -317,8 +518,8 @@ class _PendingBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(top: 12),
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
       child: Align(
         alignment: Alignment.centerLeft,
         child: _Bubble(
@@ -326,7 +527,7 @@ class _PendingBubble extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
+              const SizedBox(
                 height: 16,
                 width: 16,
                 child: CircularProgressIndicator(
@@ -334,13 +535,13 @@ class _PendingBubble extends StatelessWidget {
                   color: AppColors.inkMuted,
                 ),
               ),
-              SizedBox(width: 10),
+              const SizedBox(width: 10),
               // A single fixed label, not staged text — there's no
               // signal from the backend distinguishing "reading your
               // document" from "the model is still generating," and
               // guessing which phase is active would just be wrong some
               // of the time for no real benefit.
-              Text('Reading your document…', style: AppTextStyles.body),
+              Text(tr('Reading your document…'), style: AppTextStyles.body),
             ],
           ),
         ),

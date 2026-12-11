@@ -20,6 +20,8 @@ import '../chatbot/chat_sheet.dart';
 import 'create_own_case_sheet.dart';
 import 'family_strings.dart';
 import 'redeem_invite_sheet.dart';
+import '../../core/localization/app_language.dart';
+import '../../core/widgets/language_button.dart';
 
 class FamilyHome extends StatefulWidget {
   const FamilyHome({super.key});
@@ -69,10 +71,8 @@ class _FamilyHomeState extends State<FamilyHome> {
     // shows this screen (it only does once AuthService reports a
     // signed-in user), so there's nothing to wait on here the way the
     // old Firestore-backed profile stream needed a StreamBuilder for.
-    final locale = resolveFamilyLocale(
-      AuthService().currentUser?.preferredLanguage,
-    );
-    final strings = FamilyStrings(locale);
+    final locale = AppLanguage.instance.value;
+    const strings = FamilyStrings();
 
     // The whole Scaffold (not just the body) is built inside the cases
     // StreamBuilder below: the FAB needs theCase.id to open a
@@ -187,7 +187,7 @@ class _FamilyHomeState extends State<FamilyHome> {
                 // the creator can be that person.
                 OutlinedButton.icon(
                   icon: const Icon(Icons.event_note),
-                  label: const Text('Manage Hearings & Invites'),
+                  label: Text(tr('Manage Hearings & Invites')),
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => CaseDetailScreen(caseId: theCase.id),
@@ -246,7 +246,8 @@ class _FamilyHomeState extends State<FamilyHome> {
         actions: [
           const Icon(Icons.notifications_none, color: AppColors.ink),
           const SizedBox(width: 8),
-          PortalSignOutButton(locale: locale),
+          const LanguageButton(),
+          const PortalSignOutButton(),
         ],
       ),
       floatingActionButton: NyayMitraFab(
@@ -303,7 +304,7 @@ class _CaseTimelineSection extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'Could not load case activity: $error',
+                    tr('Could not load case activity: {error}', {'error': error}),
                     style: AppTextStyles.cardSubtitle.copyWith(
                       color: AppColors.accentRed,
                     ),
@@ -376,7 +377,7 @@ class _DocumentsSection extends StatelessWidget {
         }
         if (snapshot.hasError) {
           return Text(
-            'Could not load documents: ${snapshot.error}',
+            tr('Could not load documents: {error}', {'error': snapshot.error}),
             style: AppTextStyles.cardSubtitle.copyWith(
               color: AppColors.accentRed,
             ),
@@ -429,7 +430,7 @@ List<CaseTimelineEntry> _mergedTimelineEntries(
   final sources = <_TimelineSource>[
     for (final hearing in hearings)
       _TimelineSource(
-        title: hearing.purpose.isEmpty ? 'Hearing' : hearing.purpose,
+        title: hearing.purpose.isEmpty ? tr('Hearing') : tr(hearing.purpose),
         date: hearing.date,
         done:
             hearing.status == 'completed' ||
@@ -437,7 +438,7 @@ List<CaseTimelineEntry> _mergedTimelineEntries(
       ),
     for (final event in events)
       _TimelineSource(
-        title: event.title,
+        title: tr(event.title),
         date: event.date,
         done: event.done || (event.date != null && event.date!.isBefore(now)),
       ),
@@ -475,7 +476,6 @@ class _FamilyStatRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('MMM d', locale);
-    final numberFormat = NumberFormat.decimalPattern(locale);
 
     return Row(
       children: [
@@ -494,9 +494,7 @@ class _FamilyStatRow extends StatelessWidget {
           child: StatCard(
             icon: Icons.balance,
             accentColor: AppColors.ink,
-            value: theCase.stageLabel.isEmpty
-                ? theCase.stage
-                : theCase.stageLabel,
+            value: theCase.displayStage,
             caption: strings.statCurrentStage,
           ),
         ),
@@ -505,7 +503,7 @@ class _FamilyStatRow extends StatelessWidget {
           child: StatCard(
             icon: Icons.folder_outlined,
             accentColor: AppColors.info,
-            value: numberFormat.format(theCase.documentCount),
+            value: '${theCase.documentCount}',
             caption: strings.statDocumentsUploaded,
           ),
         ),
@@ -553,7 +551,7 @@ class _CaseSummaryCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'FIR: ${theCase.firNumber} | ${theCase.court}',
+                        tr('FIR: {fir} | {court}', {'fir': theCase.firNumber, 'court': theCase.court}),
                         style: AppTextStyles.cardSubtitle,
                       ),
                     ],

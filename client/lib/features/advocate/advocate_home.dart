@@ -14,9 +14,12 @@ import '../../core/widgets/portal_sign_out_button.dart';
 import '../../core/widgets/stat_card.dart';
 import '../../core/widgets/status_badge.dart';
 import '../chatbot/chat_sheet.dart';
+import '../../core/localization/app_language.dart';
+import '../../core/widgets/language_button.dart';
 
-const _filterLabels = ['All', 'Hearings Today', 'Bail Pending', 'Drafting'];
-final _dateFormat = DateFormat('MMM d, yyyy');
+List<String> get _filterLabels =>
+    [tr('All'), tr('Hearings Today'), tr('Bail Pending'), tr('Drafting')];
+DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
 class AdvocateHome extends StatefulWidget {
   const AdvocateHome({super.key});
@@ -106,18 +109,19 @@ class _AdvocateHomeState extends State<AdvocateHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Lawyer Portal', style: AppTextStyles.portalTitle),
-            Text('Advocate Console', style: AppTextStyles.portalSubtitle),
+            Text(tr('Lawyer Portal'), style: AppTextStyles.portalTitle),
+            Text(tr('Advocate Console'), style: AppTextStyles.portalSubtitle),
           ],
         ),
         actions: [
           const Icon(Icons.notifications_none, color: AppColors.ink),
           const SizedBox(width: 8),
-          const PortalSignOutButton(locale: 'en'),
+          const LanguageButton(),
+          const PortalSignOutButton(),
         ],
       ),
       floatingActionButton: NyayMitraFab(
@@ -131,7 +135,7 @@ class _AdvocateHomeState extends State<AdvocateHome> {
           }
           if (snapshot.hasError) {
             return Center(
-              child: Text('Could not load cases.', style: AppTextStyles.body),
+              child: Text(tr('Could not load cases.'), style: AppTextStyles.body),
             );
           }
 
@@ -154,7 +158,7 @@ class _AdvocateHomeState extends State<AdvocateHome> {
                       icon: Icons.gavel,
                       accentColor: AppColors.ink,
                       value: '${docket.length}',
-                      caption: 'Active Cases',
+                      caption: tr('Active Cases'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -163,7 +167,7 @@ class _AdvocateHomeState extends State<AdvocateHome> {
                       icon: Icons.event,
                       accentColor: AppColors.accentRed,
                       value: '$hearingsThisWeek',
-                      caption: 'Hearings (Wk)',
+                      caption: tr('Hearings (Wk)'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -172,7 +176,7 @@ class _AdvocateHomeState extends State<AdvocateHome> {
                       icon: Icons.description_outlined,
                       accentColor: AppColors.info,
                       value: '$casesAwaitingFirstDoc',
-                      caption: 'Awaiting First Doc',
+                      caption: tr('Awaiting First Doc'),
                     ),
                   ),
                 ],
@@ -180,7 +184,7 @@ class _AdvocateHomeState extends State<AdvocateHome> {
               const SizedBox(height: 20),
               PortalSearchField(
                 controller: _searchController,
-                hintText: 'Search by client name or FIR number…',
+                hintText: tr('Search by client name or FIR number…'),
               ),
               const SizedBox(height: 16),
               FilterChipRow(
@@ -192,23 +196,23 @@ class _AdvocateHomeState extends State<AdvocateHome> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Assigned Cases',
+                  Text(
+                    tr('Assigned Cases'),
                     style: AppTextStyles.portalTitle,
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.add, size: 18),
-                    label: const Text('New Case'),
+                    label: Text(tr('New Case')),
                     onPressed: () => _createCase(context),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               if (visible.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'No cases match.',
+                    tr('No cases match.'),
                     style: AppTextStyles.cardSubtitle,
                   ),
                 )
@@ -277,21 +281,19 @@ class _CaseListItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'State vs. ${theCase.undertrialName}',
+                      tr('State vs. {name}', {'name': theCase.undertrialName}),
                       style: AppTextStyles.cardTitle,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'FIR: ${theCase.firNumber} | ${theCase.court}',
+                      tr('FIR: {fir} | {court}', {'fir': theCase.firNumber, 'court': theCase.court}),
                       style: AppTextStyles.cardSubtitle,
                     ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         StatusBadge(
-                          label: theCase.stageLabel.isEmpty
-                              ? theCase.stage
-                              : theCase.stageLabel,
+                          label: theCase.displayStage,
                           tone: _tone,
                         ),
                         const Spacer(),
