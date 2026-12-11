@@ -127,6 +127,30 @@ class CaseService {
     }
   }
 
+  /// DELETE /cases/{id}. Returns 'deleted' when the family's own case was
+  /// deleted with everything in it, or 'left' when a family member who
+  /// joined an advocate's case stopped following it.
+  Future<String> removeCase(String caseId) async {
+    final response = await _apiClient.delete('/cases/$caseId');
+    if (response.statusCode != 200) {
+      throw CaseServiceException(_readableError(response));
+    }
+    final json = jsonDecode(response.body) as Map<String, dynamic>;
+    return json['action'] as String? ?? 'deleted';
+  }
+
+  /// DELETE /documents/{caseId}/{docId}: the document, its key facts and
+  /// its stored file. Allowed for the uploader and the case's managers.
+  Future<void> deleteDocument({
+    required String caseId,
+    required String documentId,
+  }) async {
+    final response = await _apiClient.delete('/documents/$caseId/$documentId');
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      throw CaseServiceException(_readableError(response));
+    }
+  }
+
   String _readableError(http.Response response) {
     try {
       final json = jsonDecode(response.body) as Map<String, dynamic>;

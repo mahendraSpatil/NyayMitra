@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import 'document_fields_sheet.dart';
 import 'status_badge.dart';
 import '../localization/app_language.dart';
+import '../services/case_service.dart';
 
 DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 
@@ -19,10 +20,18 @@ DateFormat get _dateFormat => DateFormat('MMM d, yyyy');
 /// opening itself is platform-conditional (url_launcher on native,
 /// window.open on web).
 class DocumentTile extends StatefulWidget {
-  const DocumentTile({super.key, required this.caseId, required this.document});
+  const DocumentTile({
+    super.key,
+    required this.caseId,
+    required this.document,
+    this.canDelete = false,
+  });
 
   final String caseId;
   final CaseDocument document;
+
+  /// Show "Delete": the uploader or a case manager (the server checks too).
+  final bool canDelete;
 
   @override
   State<DocumentTile> createState() => _DocumentTileState();
@@ -57,6 +66,49 @@ class _DocumentTileState extends State<DocumentTile> {
       );
     } finally {
       if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  bool _deleting = false;
+
+  Future<void> _confirmAndDelete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('Delete this document?'), style: AppTextStyles.cardTitle),
+        content: Text(
+          tr('The file and the facts read from it will be removed for everyone on this case. This cannot be undone.'),
+          style: AppTextStyles.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(tr('Delete'), style: const TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await CaseService().deleteDocument(
+        caseId: widget.caseId,
+        documentId: widget.document.id,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Document deleted.'))),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Could not delete the document: {error}', {'error': tr('$e')}))),
+      );
     }
   }
 
@@ -151,6 +203,21 @@ class _DocumentTileState extends State<DocumentTile> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                ),
+              ),
+            if (widget.canDelete)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: AppColors.danger,
+                  ),
+                  onPressed: _deleting ? null : _confirmAndDelete,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: Text(tr('Delete')),
                 ),
               ),
           ],

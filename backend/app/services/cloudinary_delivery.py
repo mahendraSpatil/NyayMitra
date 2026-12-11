@@ -56,3 +56,30 @@ def signed_download_url(public_id: str, expiry_seconds: int = DEFAULT_EXPIRY_SEC
         expires_at=expires_at,
     )
     return url, expires_at
+
+
+def delete_files(public_ids: list[str]) -> int:
+    """Permanently deletes a case's uploaded files from Cloudinary (used
+    when a family deletes their own case). Best effort: the case is
+    already gone from the database, so a Cloudinary error is logged, not
+    raised. Returns how many files Cloudinary reported deleted."""
+    import logging
+
+    import cloudinary.api
+
+    log = logging.getLogger(__name__)
+    if not public_ids:
+        return 0
+    if not (settings.cloudinary_cloud_name and settings.cloudinary_api_key and settings.cloudinary_api_secret):
+        log.warning("Cloudinary not configured; %d file(s) left in storage", len(public_ids))
+        return 0
+    deleted = 0
+    try:
+        _ensure_configured()
+        for start in range(0, len(public_ids), 100):  # the API takes 100 per call
+            batch = public_ids[start : start + 100]
+            result = cloudinary.api.delete_resources(batch, resource_type="raw", type="authenticated")
+            deleted += sum(1 for v in (result.get("deleted") or {}).values() if v == "deleted")
+    except Exception as exc:  # network or API error: never fail the delete itself
+        log.warning("Cloudinary delete failed for %d file(s): %s", len(public_ids), exc)
+    return deleted

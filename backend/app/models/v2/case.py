@@ -6,6 +6,8 @@ written to match this shape byte-for-byte.
 
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -13,6 +15,13 @@ class CreateCaseRequest(BaseModel):
     undertrialName: str
     firNumber: str = ""
     court: str = ""
+
+
+class RemoveCaseResponse(BaseModel):
+    # 'deleted': the family's own case is gone, with its files.
+    # 'left': a family member who joined by invite stopped following an
+    #         advocate's case; the case itself is untouched.
+    action: Literal["deleted", "left"]
 
 
 class CreateCaseResponse(BaseModel):

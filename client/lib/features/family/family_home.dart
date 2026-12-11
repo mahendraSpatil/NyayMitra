@@ -22,6 +22,7 @@ import 'family_strings.dart';
 import 'redeem_invite_sheet.dart';
 import '../../core/localization/app_language.dart';
 import '../../core/widgets/language_button.dart';
+import '../../core/services/case_service.dart';
 
 class FamilyHome extends StatefulWidget {
   const FamilyHome({super.key});
@@ -55,6 +56,66 @@ class _FamilyHomeState extends State<FamilyHome> {
   Stream<List<Hearing>>? _hearingsStream;
   Stream<List<CaseEvent>>? _eventsStream;
   Stream<List<CaseDocument>>? _documentsStream;
+
+  final _removedCaseIds = <String>{};
+  bool _removing = false;
+
+  /// A case the family created: deleted with everything in it. An
+  /// advocate's case they joined: they stop following it, and the
+  /// advocate's record stays (DELETE /cases/{id} decides which).
+  Future<void> _removeCase(BuildContext context, Case theCase, bool selfManaged) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          selfManaged ? tr('Delete this case?') : tr('Remove this case?'),
+          style: AppTextStyles.cardTitle,
+        ),
+        content: Text(
+          selfManaged
+              ? tr('This permanently deletes the case, its hearings, timeline and uploaded documents. This cannot be undone.')
+              : tr("You will stop seeing this case. The advocate's record is not changed, and they can invite you again."),
+          style: AppTextStyles.body,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(tr('Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              selfManaged ? tr('Delete') : tr('Remove'),
+              style: const TextStyle(color: AppColors.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _removing = true);
+    try {
+      final action = await CaseService().removeCase(theCase.id);
+      if (!mounted) return;
+      setState(() {
+        _removing = false;
+        _removedCaseIds.add(theCase.id);
+      });
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        SnackBar(
+          content: Text(
+            action == 'left' ? tr('Case removed from your account.') : tr('Case deleted.'),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _removing = false);
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        SnackBar(content: Text(tr('Could not remove the case: {error}', {'error': tr('$e')}))),
+      );
+    }
+  }
 
   void _ensureCaseScopedStreams(String caseId) {
     if (_caseScopedStreamsCaseId == caseId) return;
@@ -102,7 +163,11 @@ class _FamilyHomeState extends State<FamilyHome> {
           );
         }
 
-        final cases = casesSnapshot.data ?? const <Case>[];
+        // A case removed here disappears at once, even before the server's
+        // live "cases changed" message refreshes the list.
+        final cases = (casesSnapshot.data ?? const <Case>[])
+            .where((c) => !_removedCaseIds.contains(c.id))
+            .toList();
         if (cases.isEmpty) {
           return _scaffold(
             context: context,
@@ -217,6 +282,23 @@ class _FamilyHomeState extends State<FamilyHome> {
                 caseId: theCase.id,
                 documentsStream: _documentsStream!,
                 strings: strings,
+                uid: _uid,
+                managesCase: isSelfManaged,
+              ),
+              const SizedBox(height: 32),
+              Center(
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                  onPressed: _removing
+                      ? null
+                      : () => _removeCase(context, theCase, isSelfManaged),
+                  icon: Icon(isSelfManaged ? Icons.delete_outline : Icons.link_off),
+                  label: Text(
+                    isSelfManaged
+                        ? tr('Delete this case')
+                        : tr('Remove this case from my account'),
+                  ),
+                ),
               ),
               const SizedBox(height: 80),
             ],
@@ -358,11 +440,18 @@ class _DocumentsSection extends StatelessWidget {
     required this.caseId,
     required this.documentsStream,
     required this.strings,
+    required this.uid,
+    required this.managesCase,
   });
 
   final String caseId;
   final Stream<List<CaseDocument>> documentsStream;
   final FamilyStrings strings;
+  final String uid;
+
+  /// The family created this case, so they may delete any document in it;
+  /// otherwise only the ones they uploaded.
+  final bool managesCase;
 
   @override
   Widget build(BuildContext context) {
@@ -395,7 +484,11 @@ class _DocumentsSection extends StatelessWidget {
         return Column(
           children: [
             for (final document in documents)
-              DocumentTile(caseId: caseId, document: document),
+              DocumentTile(
+                caseId: caseId,
+                document: document,
+                canDelete: managesCase || document.uploadedBy == uid,
+              ),
           ],
         );
       },

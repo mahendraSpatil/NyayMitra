@@ -99,13 +99,8 @@ class ConnectionManager:
         await self._send_to_all(sockets, message)
 
     async def close_case_sockets_for_user(self, case_id: uuid.UUID, user_id: uuid.UUID, *, code: int) -> None:
-        """No current endpoint removes a case_member row — there is no
-        "remove someone from a case" feature yet — so nothing calls this
-        in production today. It exists because the plan asked for the
-        capability regardless, and it's exercised directly by
-        tests/v2/test_ws.py rather than through a real removal endpoint
-        that doesn't exist yet.
-        """
+        """Closes a user's live updates for a case they no longer belong to
+        (DELETE /cases/{id}: the case was deleted, or they left it)."""
         by_user = self._registry.case_subscribers.get(case_id)
         if not by_user:
             return
@@ -133,6 +128,9 @@ class ConnectionManager:
 
     def broadcast_user_sync(self, user_id: uuid.UUID, message: dict) -> None:
         self._schedule(self.broadcast_user(user_id, message))
+
+    def close_case_sockets_for_user_sync(self, case_id: uuid.UUID, user_id: uuid.UUID, *, code: int = 4403) -> None:
+        self._schedule(self.close_case_sockets_for_user(case_id, user_id, code=code))
 
     def _schedule(self, coro) -> None:
         if self._loop is None or self._loop.is_closed():

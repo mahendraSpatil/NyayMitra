@@ -593,4 +593,40 @@ const translationsMr = <String, String>{
       'ही माहिती वाचता आली नाही — खात्री करण्यासाठी योग्य मूल्य लिहा.',
   'Only the advocate, NGO, or case manager can confirm document facts':
       'फक्त वकील, एनजीओ किंवा खटल्याचे व्यवस्थापकच कागदपत्रातील माहितीची खात्री करू शकतात',
+  'Delete this document?':
+      'हे कागदपत्र हटवायचे?',
+  'The file and the facts read from it will be removed for everyone on this case. This cannot be undone.':
+      'फाइल आणि तिच्यातून वाचलेली माहिती या खटल्यातील सर्वांसाठी काढली जाईल. हे पूर्ववत करता येणार नाही.',
+  'Delete':
+      'हटवा',
+  'Document deleted.':
+      'कागदपत्र हटवले.',
+  'Could not delete the document: {error}':
+      'कागदपत्र हटवता आले नाही: {error}',
+  'Delete this case?':
+      'हा खटला हटवायचा?',
+  'Remove this case?':
+      'हा खटला तुमच्या खात्यातून काढायचा?',
+  'This permanently deletes the case, its hearings, timeline and uploaded documents. This cannot be undone.':
+      'यामुळे खटला, त्याच्या सुनावण्या, कालरेषा आणि अपलोड केलेली कागदपत्रे कायमची हटवली जातील. हे पूर्ववत करता येणार नाही.',
+  'You will stop seeing this case. The advocate\'s record is not changed, and they can invite you again.':
+      'तुम्हाला हा खटला दिसणे बंद होईल. वकिलांची नोंद बदलणार नाही, आणि ते तुम्हाला पुन्हा निमंत्रण देऊ शकतात.',
+  'Remove':
+      'काढा',
+  'Case removed from your account.':
+      'खटला तुमच्या खात्यातून काढला.',
+  'Case deleted.':
+      'खटला हटवला.',
+  'Could not remove the case: {error}':
+      'खटला काढता आला नाही: {error}',
+  'Delete this case':
+      'हा खटला हटवा',
+  'Remove this case from my account':
+      'हा खटला माझ्या खात्यातून काढा',
+  'Document not found':
+      'कागदपत्र सापडले नाही',
+  'You can only delete documents you uploaded.':
+      'तुम्ही फक्त तुम्ही अपलोड केलेली कागदपत्रेच हटवू शकता.',
+  'Only the family that created this case can delete it.':
+      'हा खटला फक्त तो तयार करणारे कुटुंबच हटवू शकते.',
 };

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ...config import settings
 from ...db.base import get_db
-from ...db.models import Case, Document
+from ...db.models import Case, CaseMember, Document
 from ...dependencies import CurrentUser, require_case_member, require_case_member_from_body
 from ...models.v2.document import (
     ConfirmUploadRequest,
@@ -21,7 +21,7 @@ from ...models.v2.document import (
     SignUploadRequest,
     SignUploadResponse,
 )
-from ...services.cloudinary_delivery import signed_download_url
+from ...services.cloudinary_delivery import delete_files, signed_download_url
 from ...services.pdf_extraction import extract_document
 from ...services.v2.connections import manager as ws_manager
 from ...models.v2.document_field import MissingFact
@@ -193,3 +193,36 @@ async def get_download_url(
 
     url, expires_at = signed_download_url(document.storage_path)
     return DownloadUrlResponse(url=url, expiresAt=expires_at)
+
+
+@router.delete("/documents/{case_id}/{doc_id}", status_code=204)
+def delete_document(
+    case_id: uuid.UUID,
+    doc_id: uuid.UUID,
+    current_user: CurrentUser = Depends(require_case_member),
+    db: Session = Depends(get_db),
+) -> None:
+    """Deletes an uploaded document: its row, its key facts (ON DELETE
+    CASCADE) and its file on Cloudinary. Allowed for whoever uploaded it,
+    and for anyone who manages the case (the advocate, an assigned NGO
+    worker, or the family that created the case). A family member who
+    joined by invite can delete only what they uploaded. Cannot be undone.
+    """
+    document = db.get(Document, doc_id)
+    if document is None or document.case_id != case_id:
+        raise HTTPException(status_code=404, detail="Document not found")
+    member = db.get(CaseMember, (case_id, current_user.id))
+    if document.uploaded_by != current_user.id and not (member and member.is_manager):
+        raise HTTPException(status_code=403, detail="You can only delete documents you uploaded.")
+
+    storage_path = document.storage_path
+    db.delete(document)
+    case = db.get(Case, case_id)
+    if case is not None and case.document_count > 0:
+        case.document_count -= 1
+    member_ids = list(db.scalars(select(CaseMember.user_id).where(CaseMember.case_id == case_id)))
+    db.commit()
+    delete_files([storage_path])
+    ws_manager.broadcast_case_sync(case_id, {"type": "documents_changed", "caseId": str(case_id)})
+    for user_id in member_ids:  # the document count on case cards
+        ws_manager.broadcast_user_sync(user_id, {"type": "cases_changed"})

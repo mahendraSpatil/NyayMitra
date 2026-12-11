@@ -593,4 +593,40 @@ const translationsHi = <String, String>{
       'यह जानकारी पढ़ी नहीं जा सकी — पुष्टि के लिए सही मान लिखें।',
   'Only the advocate, NGO, or case manager can confirm document facts':
       'केवल वकील, एनजीओ या मामले के प्रबंधक ही दस्तावेज़ के तथ्यों की पुष्टि कर सकते हैं',
+  'Delete this document?':
+      'यह दस्तावेज़ हटाएँ?',
+  'The file and the facts read from it will be removed for everyone on this case. This cannot be undone.':
+      'फ़ाइल और उससे पढ़े गए तथ्य इस मामले के सभी लोगों के लिए हट जाएँगे। यह वापस नहीं हो सकता।',
+  'Delete':
+      'हटाएँ',
+  'Document deleted.':
+      'दस्तावेज़ हटा दिया गया।',
+  'Could not delete the document: {error}':
+      'दस्तावेज़ हटाया नहीं जा सका: {error}',
+  'Delete this case?':
+      'यह मामला हटाएँ?',
+  'Remove this case?':
+      'यह मामला अपने खाते से हटाएँ?',
+  'This permanently deletes the case, its hearings, timeline and uploaded documents. This cannot be undone.':
+      'इससे मामला, उसकी सुनवाइयाँ, समय-रेखा और अपलोड किए दस्तावेज़ हमेशा के लिए हट जाएँगे। यह वापस नहीं हो सकता।',
+  'You will stop seeing this case. The advocate\'s record is not changed, and they can invite you again.':
+      'आपको यह मामला दिखना बंद हो जाएगा। वकील का रिकॉर्ड नहीं बदलेगा, और वे आपको फिर से आमंत्रित कर सकते हैं।',
+  'Remove':
+      'हटाएँ',
+  'Case removed from your account.':
+      'मामला आपके खाते से हटा दिया गया।',
+  'Case deleted.':
+      'मामला हटा दिया गया।',
+  'Could not remove the case: {error}':
+      'मामला हटाया नहीं जा सका: {error}',
+  'Delete this case':
+      'यह मामला हटाएँ',
+  'Remove this case from my account':
+      'यह मामला मेरे खाते से हटाएँ',
+  'Document not found':
+      'दस्तावेज़ नहीं मिला',
+  'You can only delete documents you uploaded.':
+      'आप केवल अपने अपलोड किए दस्तावेज़ ही हटा सकते हैं।',
+  'Only the family that created this case can delete it.':
+      'इस मामले को केवल वही परिवार हटा सकता है जिसने इसे बनाया है।',
 };

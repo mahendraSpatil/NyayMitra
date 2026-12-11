@@ -1,13 +1,14 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ...db.base import get_db
-from ...db.models import Case, CaseMember, User
+from ...db.models import Case, CaseMember, Document, User
 from ...dependencies import CurrentUser, get_current_user, require_case_member
-from ...models.v2.case import CaseItem, CreateCaseRequest, CreateCaseResponse
+from ...models.v2.case import CaseItem, CreateCaseRequest, CreateCaseResponse, RemoveCaseResponse
+from ...services.cloudinary_delivery import delete_files
 from ...services.v2.connections import manager as ws_manager
 
 router = APIRouter()
@@ -128,3 +129,58 @@ def get_case(
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
     return _serialize_case(db, case)
+
+
+@router.delete("/cases/{case_id}", response_model=RemoveCaseResponse)
+def remove_case(
+    case_id: uuid.UUID,
+    current_user: CurrentUser = Depends(require_case_member),
+    db: Session = Depends(get_db),
+) -> RemoveCaseResponse:
+    """"Remove this case" for a family, which means one of two things:
+
+    - A case the family created themselves (no lawyer yet, ownerType
+      'family'): deleted outright, with its hearings, timeline, document
+      facts and invites (ON DELETE CASCADE) and its uploaded files
+      (Cloudinary). Cannot be undone.
+    - An advocate's case the family joined by invite: they leave it. Their
+      membership goes; the advocate's record stays, and the advocate can
+      invite them again.
+
+    Nobody else can delete a case here: an advocate's or NGO's case
+    belongs to their record, not to a family member.
+    """
+    case = db.get(Case, case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    member = db.get(CaseMember, (case_id, current_user.id))
+
+    if case.owner_type == "family" and case.created_by == current_user.id:
+        member_ids = list(db.scalars(select(CaseMember.user_id).where(CaseMember.case_id == case_id)))
+        files = list(db.scalars(select(Document.storage_path).where(Document.case_id == case_id)))
+        # A bulk delete lets Postgres's ON DELETE CASCADE remove every
+        # child row (members, hearings, events, documents, facts, tasks).
+        db.execute(delete(Case).where(Case.id == case_id))
+        db.commit()
+        delete_files(files)
+        for user_id in member_ids:
+            ws_manager.close_case_sockets_for_user_sync(case_id, user_id)
+            ws_manager.broadcast_user_sync(user_id, {"type": "cases_changed"})
+        return RemoveCaseResponse(action="deleted")
+
+    if current_user.role == "family" and member is not None and not member.is_manager:
+        others = list(
+            db.scalars(
+                select(CaseMember.user_id).where(
+                    CaseMember.case_id == case_id, CaseMember.user_id != current_user.id
+                )
+            )
+        )
+        db.delete(member)
+        db.commit()
+        ws_manager.close_case_sockets_for_user_sync(case_id, current_user.id)
+        for user_id in [current_user.id, *others]:
+            ws_manager.broadcast_user_sync(user_id, {"type": "cases_changed"})
+        return RemoveCaseResponse(action="left")
+
+    raise HTTPException(status_code=403, detail="Only the family that created this case can delete it.")

@@ -252,7 +252,12 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> {
                   return Column(
                     children: [
                       for (final document in documents)
-                        DocumentTile(caseId: widget.caseId, document: document),
+                        DocumentTile(
+                          caseId: widget.caseId,
+                          document: document,
+                          canDelete: isManager ||
+                              document.uploadedBy == AuthService().currentUser?.uid,
+                        ),
                     ],
                   );
                 },
