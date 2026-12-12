@@ -1,12 +1,3 @@
-"""POST /api/v2/chat and the extended GET /health — real Postgres, real
-auth, but a fake LLMProvider swapped in via FastAPI's own
-dependency-override mechanism (app.dependency_overrides[get_llm] = ...),
-the same way this suite could override get_db/get_current_user if it
-ever needed to. No real llama-server required to run this file.
-
-Run with: pytest tests/v2/test_chat.py -v
-"""
-
 import uuid
 
 import pytest
@@ -79,8 +70,6 @@ def test_chat_without_a_case_still_answers(client, auth_headers, fake_llm):
     assert body["modelUsed"] == "fake:test"
     assert body["latencyMs"] == 1
     assert body["citedDocuments"] == []
-    # No case in scope — CASE DETAILS in the prompt must be empty, not
-    # fabricated.
     assert "CASE DETAILS:\n{}" in fake_llm.calls[0][-1]["content"]
 
 
@@ -93,11 +82,7 @@ def test_chat_verification_status_is_always_unverified_even_with_a_citation(
     )
     assert response.status_code == 200
     body = response.json()
-    # Extracted, real: the model's own text really did cite this.
     assert "Section 436A CRPC" in body["citedSections"]
-    # Never flips to verified just because a citation was found — no
-    # document_faithfulness classifier exists to earn that (verify_draft's
-    # own docstring).
     assert body["verificationStatus"] == "unverified"
 
 
@@ -106,11 +91,10 @@ def test_chat_503_when_llm_unavailable_no_fallback(client, auth_headers):
     app.dependency_overrides[get_llm] = lambda: provider
     try:
         response = client.post(
-            # Not a greeting: greetings get a fixed reply without the model.
             "/api/v2/chat", json={"message": "When is my next hearing?"}, headers=auth_headers("advocate")
         )
         assert response.status_code == 503
-        assert len(provider.calls) == 1  # tried exactly once, never retried onto a different provider
+        assert len(provider.calls) == 1
     finally:
         del app.dependency_overrides[get_llm]
 
@@ -160,9 +144,9 @@ def test_chat_includes_real_case_details_and_document_context(
         assert body["skippedDocuments"] == []
 
         prompt = fake_llm.calls[0][-1]["content"]
-        assert "Test Chat Person" in prompt  # real Case column, not a fabricated field
-        assert str(document_id) not in prompt  # no database IDs for the model to parrot
-        assert "arrested under Section 302 IPC" in prompt  # real document excerpt
+        assert "Test Chat Person" in prompt
+        assert str(document_id) not in prompt
+        assert "arrested under Section 302 IPC" in prompt
     finally:
         db.query(Document).filter(Document.id == document_id).delete()
         db.commit()
@@ -189,14 +173,11 @@ def _add_doc(db, case_id, uploader, *, text, ocr_status, text_source, confidence
 def test_chat_low_confidence_scan_is_kept_out_of_the_prompt_and_reported(
     client, auth_headers, make_case, accounts, fake_llm, db
 ):
-    """The point of OCR gating: a scan we are not confident in must never
-    reach the model, and the user must be told it was skipped rather than
-    getting an answer that silently ignores their document."""
     case_id = _advocate_owned_case(make_case, accounts, db)
     uploader = accounts["advocate"]["uid"]
     bad = _add_doc(
         db, case_id, uploader,
-        text="Sectlon 4З7 CrPC arrestd on l4 Marcb",  # garbled OCR
+        text="Sectlon 4З7 CrPC arrestd on l4 Marcb",
         ocr_status="ocr_low_confidence", text_source="ocr", confidence=41.0,
     )
     try:
@@ -260,6 +241,41 @@ def test_health_reports_llm_status(client, fake_llm):
     assert body["llmProvider"] == "fake"
 
 
+def test_health_answers_fast_even_when_the_model_hangs(client, monkeypatch):
+    import asyncio
+    import time
+
+    import app.main as app_main
+
+    class _HangingProvider(_FakeProvider):
+        async def health(self) -> bool:
+            await asyncio.sleep(30)
+            return True
+
+    provider = _HangingProvider()
+    app.dependency_overrides[get_llm] = lambda: provider
+    monkeypatch.setattr(app_main, "_LLM_STATUS_WAIT_S", 0.2)
+    try:
+        started = time.perf_counter()
+        first = client.get("/health")
+        assert first.status_code == 200
+        assert first.json()["status"] == "ok"
+        assert first.json()["llm"] is False
+        assert time.perf_counter() - started < 3
+        started = time.perf_counter()
+        second = client.get("/health")
+        assert second.json()["llm"] is False
+        assert time.perf_counter() - started < 0.15
+    finally:
+        del app.dependency_overrides[get_llm]
+
+
+def test_health_remembers_the_model_status_for_a_few_seconds(client, fake_llm):
+    assert client.get("/health").json()["llm"] is True
+    fake_llm.raise_unavailable = True
+    assert client.get("/health").json()["llm"] is True
+
+
 def test_greeting_gets_an_instant_reply_without_calling_the_model(client, auth_headers, fake_llm):
     for greeting in ("hi", "Hello!", "namaste", "good morning", "नमस्ते"):
         r = client.post("/api/v2/chat", json={"message": greeting}, headers=auth_headers("advocate"))
@@ -274,9 +290,6 @@ def test_greeting_gets_an_instant_reply_without_calling_the_model(client, auth_h
 def test_junk_scan_uploaded_under_an_old_gate_is_excluded_at_chat_time(
     client, auth_headers, make_case, accounts, fake_llm, db, monkeypatch
 ):
-    """Live case: a junk scan stored as ocr_extracted (82%, a few word
-    fragments) was fed to the model. Raising the bar must exclude it
-    without re-uploading."""
     from app.config import settings
 
     monkeypatch.setattr(settings, "ocr_min_words", 10)
@@ -301,14 +314,10 @@ def test_junk_scan_uploaded_under_an_old_gate_is_excluded_at_chat_time(
 def test_chat_gives_the_model_the_advocates_hearing_schedule(
     client, auth_headers, make_case, accounts, fake_llm, db
 ):
-    # The FIR's "next hearing" is old; the hearing the advocate entered in
-    # the app is the one the family needs. Seen live: without this the
-    # model answered with the FIR's date.
     from datetime import datetime, timedelta, timezone
     from app.db.models import Hearing
     case_id = make_case(created_by=accounts["advocate"]["uid"], owner_type="advocate", undertrial_name="Hearing Person")
     db.add(CaseMember(case_id=case_id, user_id=accounts["advocate"]["uid"], role="advocate", is_manager=True))
-    # Midnight IST on a future day = 18:30 UTC the day before.
     day = (datetime.now(timezone.utc) + timedelta(days=6)).date()
     when = datetime(day.year, day.month, day.day, tzinfo=timezone(timedelta(minutes=330)))
     db.add(Hearing(case_id=case_id, date=when, court="Sessions Court, Pune", purpose="Bail hearing", status="scheduled"))
@@ -323,12 +332,10 @@ def test_chat_gives_the_model_the_advocates_hearing_schedule(
     assert response.status_code == 200, response.text
     prompt = fake_llm.calls[0][-1]["content"]
     expected = f"{day.day} {when.strftime('%B %Y')}, Sessions Court, Pune, Bail hearing"
-    assert expected in prompt  # shown as the Indian date that was picked
+    assert expected in prompt
     assert "nextHearing" in prompt and "most up to date" in prompt
     assert "Remand (completed)" in prompt
 
-
-# ------------------------------------------------ Hindi / Marathi answers
 
 from app.services.translation import TranslationFailed, get_translator
 
@@ -365,7 +372,6 @@ def test_chat_in_marathi_translates_the_checked_english_answer(client, auth_head
     assert body["textEnglish"] == "This is a test reply."
     assert body["language"] == "mr"
     assert body["translationFailed"] is False
-    # The model itself is still asked in English (it writes Marathi poorly).
     assert translator.calls == [("This is a test reply.", "mr")]
 
 
