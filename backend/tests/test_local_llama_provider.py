@@ -1,28 +1,9 @@
-"""LocalLlamaProvider's stop-sequence payload and its defensive output
-trim — found live: a real /chat request was returning the answer
-followed by the model inventing its own "QUESTION:" blocks and
-answering them, with <|im_end|>/<|im_start|>assistant chat-template
-tokens leaking into the text (finish_reason: "length", not "stop").
-
-No real llama-server needed — the HTTP layer is faked directly (this
-repo has no pytest-asyncio/anyio test plugin installed, so async test
-functions aren't a pattern used elsewhere here either; asyncio.run()
-from a plain sync test is the dependency-free way to exercise an async
-method).
-
-Run with: pytest tests/test_local_llama_provider.py -v
-"""
-
 import asyncio
 import logging
 
 import httpx
 
 from app.llm.local_llama import LocalLlamaProvider, _trim_runaway_output
-
-# ---------------------------------------------------------------------
-# _trim_runaway_output — the defensive trim, as a pure function
-# ---------------------------------------------------------------------
 
 
 def test_trim_cuts_at_a_configured_stop_string():
@@ -40,14 +21,10 @@ def test_trim_cuts_at_a_bare_question_line_even_if_not_in_the_stop_list():
 def test_trim_does_not_cut_a_mid_line_question_mention():
     text = "The document mentions QUESTION: as a section header sometimes."
     result = _trim_runaway_output(text, [], model_name="test")
-    assert result == text  # untouched — "QUESTION:" here isn't at the start of a line
+    assert result == text
 
 
 def test_trim_cuts_at_a_bare_q_colon_line():
-    """Found live: with a real, longer (document-grounded) prompt, the
-    model invented "Q: ...\\nA: ..." pairs instead of "QUESTION:" blocks
-    — a related but distinct pattern the QUESTION:-only check missed.
-    """
     text = (
         "Bail is a way to be released from custody before trial.\n"
         "Q: What is the purpose of bail?\n"
@@ -60,7 +37,7 @@ def test_trim_cuts_at_a_bare_q_colon_line():
 def test_trim_does_not_cut_a_mid_line_q_colon_mention():
     text = "The form has a field labeled Q: for the applicant's question."
     result = _trim_runaway_output(text, [], model_name="test")
-    assert result == text  # untouched — "Q:" here isn't at the start of a line
+    assert result == text
 
 
 def test_trim_picks_whichever_cut_point_comes_first():
@@ -86,19 +63,7 @@ def test_trim_logs_a_warning_naming_the_model_when_it_actually_fires(caplog):
     assert "trim" in caplog.text.lower()
 
 
-# ---------------------------------------------------------------------
-# LocalLlamaProvider.generate — the stop array actually reaching the
-# request payload, and the trim wired into the real return path
-# ---------------------------------------------------------------------
-
-
 class _FakeAsyncClient:
-    """Stands in for httpx.AsyncClient — records the JSON payload it was
-    called with and returns a canned response, so these tests exercise
-    LocalLlamaProvider.generate's real control flow without a real
-    llama-server.
-    """
-
     def __init__(self, response_json):
         self._response_json = response_json
         self.captured_payload: dict | None = None
@@ -157,11 +122,6 @@ def test_no_stop_key_sent_when_llm_stop_is_empty(monkeypatch):
 
 
 def test_generate_trims_runaway_output_from_a_real_shaped_response(monkeypatch, caplog):
-    """The exact failure mode this fix targets: llama-server's own stop
-    handling didn't cut cleanly (finish_reason: "length"), and the raw
-    content contains an invented QUESTION: block plus chat-template
-    tokens. generate() must still return only the clean first answer.
-    """
     runaway_content = (
         "Bail under Section 436A CrPC applies when custody exceeds half "
         "the maximum sentence.<|im_end|>\n<|im_start|>assistant\n"
@@ -193,22 +153,10 @@ def test_generate_trims_runaway_output_from_a_real_shaped_response(monkeypatch, 
     assert "QUESTION:" not in result.text
     assert "<|im_end|>" not in result.text
     assert "<|im_start|>" not in result.text
-    # This response was deliberately shaped to need the trim, so the
-    # warning must fire — the inverse of the "clean output" test above.
     assert "nyaymitra-demo" in caplog.text
 
 
-# ---------------------------------------------------------------------
-# Something other than llama-server on the model's port — found live:
-# an Adminer container on 8080 answered /v1/chat/completions and /health
-# with its HTML login page (200), so /health said "AI online" and /chat
-# crashed with a 500. Both must read as "AI offline" instead.
-# ---------------------------------------------------------------------
-
-
 class _HtmlClient:
-    """Answers every request with a 200 HTML page, like Adminer did."""
-
     async def __aenter__(self):
         return self
 
@@ -247,12 +195,6 @@ def test_health_is_false_when_another_app_answers_200(monkeypatch):
     monkeypatch.setattr("app.llm.local_llama.httpx.AsyncClient", lambda **kwargs: _HtmlClient())
     provider = LocalLlamaProvider(base_url="http://127.0.0.1:8080", model_name="m", timeout_s=5.0)
     assert _run(provider.health()) is False
-
-
-# ---------------------------------------------------------------------
-# Alpaca / raw completion (nyaymitra-v2): the prompt must reach
-# llama-server's /completion untouched — no chat template.
-# ---------------------------------------------------------------------
 
 
 class _CompletionClient:
@@ -298,3 +240,34 @@ def test_complete_with_non_llama_answer_is_llm_unavailable(monkeypatch):
         pass
     else:
         raise AssertionError("expected LLMUnavailable")
+
+
+def test_cut_to_last_sentence_drops_a_half_written_sentence():
+    from app.llm.local_llama import cut_to_last_sentence
+
+    assert cut_to_last_sentence("Bail is a right in some cases. The court looks at the risk of flee") == (
+        "Bail is a right in some cases."
+    )
+    assert cut_to_last_sentence("He was arrested on 14 March 2026.") == "He was arrested on 14 March 2026."
+    # Nearly everything is one unfinished sentence: keep it rather than lose the answer.
+    assert cut_to_last_sentence("Yes. The court may grant bail if the accused has been in jail for a very long time and") == (
+        "Yes. The court may grant bail if the accused has been in jail for a very long time and"
+    )
+
+
+def test_complete_cuts_an_answer_stopped_by_the_length_limit_at_a_full_sentence(monkeypatch):
+    client = _CompletionClient({
+        "content": " Default bail is bail you get as of right. The police must file the charge sheet within 60 or 90 days. If they do not, the acc",
+        "stopped_limit": True, "tokens_predicted": 30, "tokens_evaluated": 100,
+    })
+    monkeypatch.setattr("app.llm.local_llama.httpx.AsyncClient", lambda **kwargs: client)
+    provider = LocalLlamaProvider(base_url="http://127.0.0.1:8081", model_name="m", timeout_s=5.0)
+    result = _run(provider.complete("x", max_tokens=30))
+    assert result.text.endswith("within 60 or 90 days.")
+
+
+def test_complete_leaves_a_normally_finished_answer_alone(monkeypatch):
+    client = _CompletionClient({"content": " Ask your lawyer", "stopped_limit": False, "stop_type": "eos"})
+    monkeypatch.setattr("app.llm.local_llama.httpx.AsyncClient", lambda **kwargs: client)
+    provider = LocalLlamaProvider(base_url="http://127.0.0.1:8081", model_name="m", timeout_s=5.0)
+    assert _run(provider.complete("x")).text == "Ask your lawyer"
